@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <PreferenceCategory android:title="Dashboard">
+        <EditTextPreference
+            android:defaultValue="http://10.0.0.101/wall-panel/home"
+            android:key="url"
+            android:title="Dashboard URL"
+            app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:key="hide_ha_menus"
+            android:summary="Shows only the dashboard. Swipe down with two fingers for the full Home Assistant."
+            android:title="Hide Home Assistant menus" />
+        <ListPreference
+            android:defaultValue="120"
+            android:dependency="hide_ha_menus"
+            android:entries="@array/full_ui_labels"
+            android:entryValues="@array/full_ui_values"
+            android:key="full_ui_timeout"
+            android:title="Return to dashboard after"
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            android:key="device_name"
+            android:title="Device name"
+            android:summary="Shown to Home Assistant, e.g. kitchen_panel" />
+        <ListPreference
+            android:defaultValue="auto"
+            android:entries="@array/orientation_labels"
+            android:entryValues="@array/orientation_values"
+            android:key="orientation"
+            android:title="Orientation"
+            app:useSimpleSummaryProvider="true" />
+        <Preference
+            android:key="reload"
+            android:title="Reload dashboard now" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="Screen">
+        <ListPreference
+            android:defaultValue="120"
+            android:entries="@array/idle_labels"
+            android:entryValues="@array/idle_values"
+            android:key="idle_timeout"
+            android:title="Screensaver after"
+            app:useSimpleSummaryProvider="true" />
+        <ListPreference
+            android:defaultValue="dim"
+            android:entries="@array/saver_labels"
+            android:entryValues="@array/saver_values"
+            android:key="saver_mode"
+            android:title="Screensaver type"
+            app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:key="saver_clock"
+            android:title="Show clock on screensaver" />
+        <SeekBarPreference
+            android:defaultValue="1"
+            android:key="saver_brightness"
+            android:max="100"
+            android:title="Screensaver brightness"
+            app:min="0"
+            app:showSeekBarValue="true" />
+        <SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:disableDependentsState="true"
+            android:key="use_system_brightness"
+            android:title="Use system brightness when awake" />
+        <SeekBarPreference
+            android:defaultValue="80"
+            android:dependency="use_system_brightness"
+            android:key="active_brightness"
+            android:max="100"
+            android:title="Brightness when awake"
+            app:min="1"
+            app:showSeekBarValue="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="Motion wake (front camera)">
+        <SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:key="motion_enabled"
+            android:summary="Wakes the screen when someone walks up. Frames stay on the device."
+            android:title="Wake on motion" />
+        <SeekBarPreference
+            android:defaultValue="50"
+            android:dependency="motion_enabled"
+            android:key="motion_sensitivity"
+            android:max="100"
+            android:title="Motion sensitivity"
+            app:min="1"
+            app:showSeekBarValue="true" />
+        <EditTextPreference
+            android:dependency="motion_enabled"
+            android:key="webhook_url"
+            android:title="Send motion to Home Assistant webhook"
+            android:summary="Optional, e.g. http://192.168.1.10:8123/api/webhook/kitchen_panel_motion" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="Home Assistant control API">
+        <SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:key="api_enabled"
+            android:summary="Lets Home Assistant wake, sleep, reload and switch this panel"
+            android:title="Enable local API" />
+        <EditTextPreference
+            android:defaultValue="2323"
+            android:dependency="api_enabled"
+            android:key="api_port"
+            android:title="API port"
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            android:dependency="api_enabled"
+            android:key="api_token"
+            android:title="API token"
+            android:summary="Recommended. Home Assistant must send it as a Bearer token." />
+        <Preference
+            android:key="api_info"
+            android:selectable="false"
+            android:title="Status address" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="Kiosk &amp; security">
+        <EditTextPreference
+            android:key="pin"
+            android:title="Settings PIN"
+            android:summary="Asked before opening these settings" />
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:key="home_mode"
+            android:summary="Starts the panel at boot and makes Home return to it"
+            android:title="Use as home screen" />
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:key="lock_task"
+            android:summary="Pins the app so swipes cannot leave it"
+            android:title="Lock to this app" />
+        <Preference
+            android:key="exit"
+            android:summary="Unpins the app and opens Android settings"
+            android:title="Leave kiosk" />
+    </PreferenceCategory>
+</PreferenceScreen>

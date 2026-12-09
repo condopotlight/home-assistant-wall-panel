@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>B3 Three big buttons</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&amp;family=Inter:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#e2b857}a:hover{color:#f3ead7}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; position: relative; overflow: hidden; background: #0d241d; color: #f3ead7; font-family: Inter, system-ui, sans-serif; padding: 44px 56px 0; display: flex; flex-direction: column; gap: 30px">
+
+<div style="display: flex; justify-content: space-between; align-items: flex-end">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="font-size: 18px; letter-spacing: 0.14em; text-transform: uppercase; color: #e2b857">Lights in this room</div>
+<div style="font-family: 'Cormorant Garamond', serif; font-size: 76px; line-height: 1; font-weight: 600">{{roomName}}</div>
+</div>
+<div style="text-align: right; display: flex; flex-direction: column; gap: 4px">
+<div style="font-family: 'Cormorant Garamond', serif; font-size: 56px; line-height: 1; font-weight: 500">{{clock}}</div>
+<div style="font-size: 16px; color: #b9c6bd">Friday · −3°</div>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px">
+<sc-for list="{{big}}" as="b" hint-placeholder-count="3">
+<button onClick="{{b.pick}}" aria-pressed="{{b.active}}" style="height: 330px; box-sizing: border-box; border-radius: 36px; border: 2px solid {{b.border}}; background: {{b.bg}}; color: {{b.fg}}; padding: 32px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; text-align: left; cursor: pointer">
+<span style="width: 96px; height: 96px; border-radius: 50%; background: {{b.haloBg}}; display: flex; align-items: center; justify-content: center"><span style="width: {{b.size}}; height: {{b.size}}; border-radius: 50%; background: {{b.dot}}"></span></span>
+<span style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 44px; font-weight: 600">{{b.label}}</span>
+<span style="font-size: 18px; color: {{b.subColor}}">{{b.sub}}</span>
+</span>
+</button>
+</sc-for>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px">
+<button onClick="{{togglePath}}" aria-pressed="{{pathOn}}" style="height: 84px; border-radius: 24px; border: 1px solid {{pathBorder}}; background: {{pathBg}}; color: #f3ead7; font-size: 20px; display: flex; align-items: center; gap: 14px; padding: 0 24px; cursor: pointer">
+<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"></path></svg>
+<span style="display: flex; flex-direction: column; align-items: flex-start; gap: 2px"><span>Night path to bathroom</span><span style="font-size: 14px; color: #b9c6bd">{{pathSub}}</span></span>
+</button>
+<button onClick="{{toggleDeck}}" aria-pressed="{{deckOn}}" style="height: 84px; border-radius: 24px; border: 1px solid {{deckBorder}}; background: {{deckBg}}; color: #f3ead7; font-size: 20px; display: flex; align-items: center; gap: 14px; padding: 0 24px; cursor: pointer">
+<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 10l9-6 9 6"></path><path d="M5 10v9M19 10v9M3 19h18"></path></svg>
+<span style="display: flex; flex-direction: column; align-items: flex-start; gap: 2px"><span>Deck</span><span style="font-size: 14px; color: #b9c6bd">{{deckSub}}</span></span>
+</button>
+<button onClick="{{allOff}}" style="height: 84px; border-radius: 24px; border: 1px solid rgba(243,234,215,0.25); background: rgba(243,234,215,0.04); color: #f3ead7; font-size: 20px; display: flex; align-items: center; gap: 14px; padding: 0 24px; cursor: pointer">
+<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v9"></path><path d="M6.3 7.5a8 8 0 1 0 11.4 0"></path></svg>
+<span style="display: flex; flex-direction: column; align-items: flex-start; gap: 2px"><span>Whole house off</span><span style="font-size: 14px; color: #b9c6bd">{{onCount}} rooms on now</span></span>
+</button>
+</div>
+
+<button onClick="{{openSheet}}" style="align-self: center; display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 24px; border-radius: 999px; border: 1px solid rgba(226,184,87,0.3); background: rgba(243,234,215,0.04); color: #e2b857; font-size: 16px; cursor: pointer">
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="5" y="9" width="5" height="12" rx="2.5"></rect><rect x="14" y="9" width="5" height="12" rx="2.5"></rect><path d="M12 7V2M9.5 4.5L12 2l2.5 2.5"></path></svg>
+<span>Two fingers up for other rooms</span>
+</button>
+
+<sc-if value="{{sheetOpen}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; background: rgba(5,15,12,0.55)"></div>
+<div style="position: absolute; left: 0; right: 0; bottom: 0; height: 660px; box-sizing: border-box; background: #12302a; border-top: 1px solid rgba(226,184,87,0.35); border-radius: 36px 36px 0 0; padding: 14px 48px 32px; display: flex; flex-direction: column; gap: 16px">
+<button onClick="{{closeSheet}}" aria-label="Close other rooms" style="align-self: center; width: 120px; height: 28px; border: 0; background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center"><span style="width: 64px; height: 6px; border-radius: 3px; background: rgba(243,234,215,0.35)"></span></button>
+<div style="font-family: 'Cormorant Garamond', serif; font-size: 40px; font-weight: 600">Other rooms</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px">
+<sc-for list="{{others}}" as="r" hint-placeholder-count="9">
+<div style="height: 132px; box-sizing: border-box; border-radius: 22px; background: rgba(243,234,215,0.05); border: 1px solid {{r.border}}; padding: 16px 18px; display: flex; flex-direction: column; justify-content: space-between">
+<span style="font-size: 20px; font-weight: 600">{{r.name}}</span>
+<div style="display: flex; gap: 10px">
+<sc-for list="{{r.switches}}" as="s" hint-placeholder-count="2">
+<button onClick="{{s.flip}}" aria-pressed="{{s.on}}" style="flex: 1 1 0; height: 56px; border-radius: 16px; border: 1px solid {{s.border}}; background: {{s.bg}}; color: {{s.fg}}; font-size: 17px; font-weight: 500; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; cursor: pointer"><span>{{s.label}}</span><span>{{s.state}}</span></button>
+</sc-for>
+</div>
+</div>
+</sc-for>
+</div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"panelRoom":{"editor":"enum","options":["Kitchen","Living Room","Bedroom","Front Door"],"default":"Kitchen","section":"Demo"},"time":{"editor":"enum","options":["day","night"],"default":"night","section":"Demo"},"sheet":{"editor":"boolean","default":false,"section":"Demo"},"$preview":{"width":1280,"height":800}}'>
+var ROOMS=[
+{id:'living',name:'Living Room',main:'Ceiling',soft:'Lamps'},
+{id:'kitchen',name:'Kitchen',main:'Ceiling',soft:'Island'},
+{id:'dining',name:'Dining',main:'Ceiling',soft:null},
+{id:'bedroom',name:'Bedroom',main:'Ceiling',soft:'Glow strips'},
+{id:'office',name:'Office',main:'Ceiling',soft:null},
+{id:'foyer',name:'Front Door',main:'Ceiling',soft:'Accent'},
+{id:'stairs',name:'Stairs',main:null,soft:'Stair light'},
+{id:'bath',name:'Bathroom',main:'Ceiling',soft:'Mirrors'},
+{id:'powder',name:'Half Bath',main:'Ceiling',soft:'Wall light'},
+{id:'basement',name:'Basement',main:'Utility',soft:'LED strip'}
+];
+var START={living:{m:0,s:1},kitchen:{m:1,s:0},foyer:{m:0,s:1}};
+function get(st,id){return st[id]||{m:0,s:0};}
+class Component extends DCLogic {
+night(){return (this.props.time??'night')==='night';}
+get S(){var s=this.state||{};return {st:s.st||START,deck:!!s.deck,path:!!s.path,sheet:s.sheet===undefined?(this.props.sheet??false):s.sheet};}
+put(id,v){var st=Object.assign({},this.S.st);st[id]=v;this.setState({st:st});}
+renderVals(){
+var self=this,S=this.S,n=this.night();
+var name=this.props.panelRoom??'Kitchen';
+var here=ROOMS.filter(function(r){return r.name===name;})[0]||ROOMS[1];
+var c=get(S.st,here.id);
+var mode=c.m&&c.s?'on':(c.m?'on':(c.s?'cozy':'off'));
+var big=[['on','On','Everything in here, bright'],['cozy','Cozy',here.soft?here.soft+' only, soft':'Ceiling dimmed low'],['off','Off','Lights off in here']].map(function(p){var act=mode===p[0];
+return {label:p[1],sub:p[2],active:act,bg:act?'#f4eee0':'rgba(243,234,215,0.05)',fg:act?'#10281f':'#f3ead7',subColor:act?'#3c4d44':'#b9c6bd',border:act?'#e2b857':'rgba(243,234,215,0.14)',
+haloBg:act?'rgba(226,184,87,0.3)':'rgba(243,234,215,0.06)',dot:p[0]==='off'?'#7d8f84':'#e2b857',size:p[0]==='on'?'60px':(p[0]==='cozy'?'34px':'14px'),
+pick:function(){self.put(here.id,p[0]==='on'?{m:1,s:1}:(p[0]==='cozy'?(here.soft?{m:0,s:1}:{m:1,s:0}):{m:0,s:0}));}};});
+var others=ROOMS.filter(function(r){return r.id!==here.id;}).map(function(r){var v=get(S.st,r.id),on=v.m||v.s;var sw=[];
+if(r.main){sw.push({label:r.main,on:!!v.m,state:v.m?'On':'Off',bg:v.m?'#e2b857':'transparent',fg:v.m?'#10281f':'#f3ead7',border:v.m?'#e2b857':'rgba(243,234,215,0.25)',flip:function(){self.put(r.id,{m:v.m?0:1,s:v.s});}});}
+if(r.soft){sw.push({label:r.soft,on:!!v.s,state:v.s?'On':'Off',bg:v.s?'#e2b857':'transparent',fg:v.s?'#10281f':'#f3ead7',border:v.s?'#e2b857':'rgba(243,234,215,0.25)',flip:function(){self.put(r.id,{m:v.m,s:v.s?0:1});}});}
+return {name:r.name,border:on?'rgba(226,184,87,0.5)':'rgba(243,234,215,0.1)',switches:sw};});
+var onCount=ROOMS.filter(function(r){var v=get(S.st,r.id);return v.m||v.s;}).length;
+return {
+roomName:here.name,clock:n?'8:40':'2:15',big:big,others:others,onCount:onCount,
+pathOn:S.path,pathSub:S.path?'Foyer and half bath glowing':(n?'Soft glow, off by itself in 15 min':'Soft glow on the way'),pathBg:S.path?'rgba(226,184,87,0.18)':'rgba(243,234,215,0.04)',pathBorder:S.path?'#e2b857':'rgba(243,234,215,0.25)',
+togglePath:function(){self.setState({path:!S.path});},
+deckOn:S.deck,deckSub:S.deck?'Lights and fan on':'Off',deckBg:S.deck?'rgba(226,184,87,0.18)':'rgba(243,234,215,0.04)',deckBorder:S.deck?'#e2b857':'rgba(243,234,215,0.25)',
+toggleDeck:function(){self.setState({deck:!S.deck});},
+allOff:function(){self.setState({st:{},deck:false,path:false});},
+sheetOpen:S.sheet,openSheet:function(){self.setState({sheet:true});},closeSheet:function(){self.setState({sheet:false});}
+};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A1 v2 Throttle card</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&amp;family=Chakra+Petch:wght@400;500;600&amp;family=Inter:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#e2b857}a:hover{color:#f3ead7}
+button{font-family:inherit}
+input.lever{position:absolute;left:50%;top:0;width:136px;height:432px;margin:0 0 0 -68px;opacity:0;cursor:grab;writing-mode:vertical-lr;direction:rtl}
+</style>
+</helmet>
+<div style="width: 1280px; height: 920px; background: #161a19; font-family: Inter, system-ui, sans-serif">
+
+<div style="width: 1280px; height: 800px; box-sizing: border-box; position: relative; overflow: hidden; background: #0d241d; color: #f3ead7; padding: 40px; display: grid; grid-template-columns: minmax(0, 1fr) 680px; gap: 24px">
+
+<div style="display: flex; flex-direction: column; gap: 16px">
+<div style="height: 170px; box-sizing: border-box; border-radius: 28px; background: rgba(243,234,215,0.05); border: 1px solid rgba(226,184,87,0.18); padding: 24px 28px; display: flex; justify-content: space-between; align-items: center">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="font-family: 'Cormorant Garamond', serif; font-size: 84px; line-height: 0.9; font-weight: 500">8:40</div>
+<div style="font-size: 16px; color: #b9c6bd">Friday, December 4</div>
+</div>
+<div style="display: flex; flex-direction: column; align-items: flex-end; gap: 6px">
+<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#e2b857" stroke-width="1.5" aria-hidden="true"><path d="M12 2v20M4.9 6.5l14.2 11M19.1 6.5L4.9 17.5"></path></svg>
+<div style="font-size: 30px; font-weight: 500">−3°</div>
+<div style="font-size: 14px; color: #b9c6bd">Light snow · H −1 L −7</div>
+</div>
+</div>
+
+<div style="height: 160px; box-sizing: border-box; border-radius: 28px; background: rgba(243,234,215,0.05); border: 1px solid rgba(226,184,87,0.18); padding: 22px 28px; display: flex; flex-direction: column; justify-content: space-between">
+<div style="display: flex; justify-content: space-between; align-items: center">
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14px; color: #b9c6bd">Thermostat · Heating</span><span style="font-family: 'Cormorant Garamond', serif; font-size: 56px; line-height: 1; font-weight: 600">21°</span></div>
+<div style="display: flex; gap: 10px">
+<button aria-label="Lower temperature" style="width: 60px; height: 60px; border-radius: 50%; border: 1px solid rgba(226,184,87,0.35); background: transparent; color: #e2b857; font-size: 28px; cursor: pointer">−</button>
+<button aria-label="Raise temperature" style="width: 60px; height: 60px; border-radius: 50%; border: 1px solid rgba(226,184,87,0.35); background: transparent; color: #e2b857; font-size: 28px; cursor: pointer">+</button>
+</div>
+</div>
+<div style="font-size: 14px; color: #b9c6bd">Floor heat · connect Nuheat in Home Assistant</div>
+</div>
+
+<div style="flex-grow: 1; box-sizing: border-box; border-radius: 28px; background: rgba(243,234,215,0.05); border: 1px solid rgba(226,184,87,0.18); padding: 22px 24px; display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; color: #b9c6bd">Scenes</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+<sc-for list="{{scenes}}" as="sc" hint-placeholder-count="6">
+<button onClick="{{sc.pick}}" aria-pressed="{{sc.active}}" style="height: 64px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: 16px; border: 1px solid {{sc.border}}; background: {{sc.bg}}; color: #f3ead7; font-size: 15px; text-align: left; cursor: pointer">
+<span style="width: 16px; height: 16px; border-radius: 50%; background: {{sc.dot}}; flex-shrink: 0"></span><span>{{sc.n}}</span>
+</button>
+</sc-for>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: auto">
+<button onClick="{{toggleDeck}}" aria-pressed="{{deckOn}}" style="height: 64px; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-radius: 16px; border: 1px solid {{deckBorder}}; background: {{deckBg}}; color: #f3ead7; font-size: 16px; cursor: pointer">
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 10l9-6 9 6"></path><path d="M5 10v9M19 10v9M3 19h18"></path></svg><span>{{deckLabel}}</span>
+</button>
+<button onClick="{{toggleFront}}" aria-pressed="{{frontOn}}" style="height: 64px; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-radius: 16px; border: 1px solid {{frontBorder}}; background: {{frontBg}}; color: #f3ead7; font-size: 16px; cursor: pointer">
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 20V10l8-6 8 6v10"></path><path d="M10 20v-6h4v6"></path></svg><span>{{frontLabel}}</span>
+</button>
+</div>
+</div>
+</div>
+
+<div style="height: 720px; box-sizing: border-box; border-radius: 32px; border: 1px solid rgba(226,184,87,0.4); background: #0a0d0c; background-image: repeating-linear-gradient(45deg, rgba(255,255,255,0.025) 0 2px, transparent 2px 6px), repeating-linear-gradient(-45deg, rgba(255,255,255,0.02) 0 2px, transparent 2px 6px); box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), 0 20px 40px rgba(0,0,0,0.35); padding: 24px 28px; display: flex; flex-direction: column; gap: 14px">
+
+<div style="display: flex; justify-content: space-between; align-items: center; height: 48px">
+<div style="display: flex; align-items: center; gap: 14px">
+<span style="font-family: 'Chakra Petch', sans-serif; font-size: 15px; letter-spacing: 0.3em; color: #e2b857">LIGHTING</span>
+<span style="display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 16px; border-radius: 999px; background: rgba(243,234,215,0.06); border: 1px solid rgba(243,234,215,0.15); font-size: 16px">
+<sc-if value="{{isBed}}" hint-placeholder-val="{{ false }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#e2b857" stroke-width="1.6" aria-label="Bedroom" role="img"><path d="M3 18v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6M3 15h18M3 18v2M21 18v2"></path><path d="M6 10V8a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2"></path></svg></sc-if>
+<sc-if value="{{isHouse}}" hint-placeholder-val="{{ true }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#e2b857" stroke-width="1.6" aria-hidden="true"><path d="M4 20V10l8-6 8 6v10z"></path></svg></sc-if>
+<span>{{setName}}</span>
+</span>
+</div>
+<div style="display: flex; gap: 6px">
+<sc-for list="{{pages}}" as="p" hint-placeholder-count="2">
+<button onClick="{{p.go}}" aria-label="{{p.aria}}" aria-pressed="{{p.active}}" style="width: 44px; height: 44px; border: 0; background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center"><span style="width: {{p.w}}; height: 8px; border-radius: 4px; background: {{p.bg}}"></span></button>
+</sc-for>
+</div>
+</div>
+
+<div style="display: flex; gap: 24px; flex-grow: 1; align-items: flex-start">
+
+<div style="width: 352px; flex-shrink: 0; box-sizing: border-box; border-radius: 28px; background: #040605; border: 2px solid #5e6264; box-shadow: inset 0 0 0 4px #1a1f1d, inset 0 10px 24px rgba(0,0,0,0.85), 0 0 0 1px rgba(226,184,87,0.35); padding: 18px 20px 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+<sc-for list="{{levers}}" as="l" hint-placeholder-count="2">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+<div style="display: flex; align-items: baseline; gap: 3px; height: 52px"><span style="font-family: 'Chakra Petch', sans-serif; font-size: 46px; font-weight: 500; line-height: 1; color: {{l.numColor}}">{{l.txt}}</span><span style="font-family: 'Chakra Petch', sans-serif; font-size: 16px; color: #b9c6bd">{{l.unit}}</span></div>
+<div style="position: relative; width: 150px; height: 432px">
+<sc-for list="{{l.ticks}}" as="t" hint-placeholder-count="11">
+<div style="position: absolute; top: {{t.top}}; left: {{t.left}}; width: {{t.w}}; height: 2px; background: {{t.c}}"></div>
+</sc-for>
+<span style="position: absolute; top: 28px; left: {{l.lblLeft}}; font-family: 'Chakra Petch', sans-serif; font-size: 11px; letter-spacing: 0.08em; color: #b9c6bd">MAX</span>
+<span style="position: absolute; top: 388px; left: {{l.lblLeft}}; font-family: 'Chakra Petch', sans-serif; font-size: 11px; letter-spacing: 0.08em; color: #b9c6bd">OFF</span>
+<div style="position: absolute; left: 66px; top: 36px; width: 18px; height: 360px; border-radius: 9px; background: #000000; box-shadow: inset 0 2px 6px rgba(0,0,0,0.9), 0 0 0 1px rgba(243,234,215,0.14)">
+<div style="position: absolute; left: 4px; right: 4px; bottom: 4px; height: {{l.fillH}}; border-radius: 5px; background: {{l.fillColor}}; box-shadow: {{l.glow}}"></div>
+</div>
+<div style="position: absolute; left: 68px; top: {{l.stemTop}}; width: 14px; height: 24px; border-radius: 4px; background: linear-gradient(90deg, #6b6f71, #e4e6e6 45%, #8d9193)"></div>
+<div style="position: absolute; left: 7px; top: {{l.top}}; width: 136px; height: 72px; box-sizing: border-box; border-radius: 16px; background: linear-gradient(180deg, #f6f6f4 0%, #c3c6c7 40%, #8a8e90 58%, #d8dada 100%); border: {{l.ring}}; box-shadow: 0 12px 24px rgba(0,0,0,0.6), inset 0 1px 0 #ffffff; display: flex; align-items: center; justify-content: space-between; padding: 0 10px">
+<span style="width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffffff, #7d8183 70%); box-shadow: 0 0 0 1px rgba(0,0,0,0.3)"></span>
+<span style="width: 84px; height: 26px; border-radius: 13px; background: repeating-linear-gradient(90deg, #5e6264 0 2px, #c4c7c8 2px 5px); box-shadow: inset 0 1px 3px rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center"><span style="font-family: 'Chakra Petch', sans-serif; font-size: 12px; font-weight: 600; letter-spacing: 0.18em; color: #0a0d0c; background: #e2b857; padding: 1px 7px; border-radius: 4px">{{l.label}}</span></span>
+<span style="width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffffff, #7d8183 70%); box-shadow: 0 0 0 1px rgba(0,0,0,0.3)"></span>
+</div>
+<input class="lever" type="range" min="0" max="100" value="{{l.v}}" onChange="{{l.set}}" aria-label="{{l.aria}}">
+</div>
+<span style="font-family: 'Chakra Petch', sans-serif; font-size: 15px; letter-spacing: 0.25em; color: #f3ead7">{{l.name}}</span>
+</div>
+</sc-for>
+</div>
+
+<div style="flex-grow: 1; display: flex; flex-direction: column; gap: 22px; padding-top: 8px">
+<div style="display: flex; align-items: center; gap: 12px">
+<span style="display: flex; gap: 6px"><span style="width: 12px; height: 12px; border-radius: 50%; background: {{ledA}}; box-shadow: {{ledGlow}}"></span><span style="width: 12px; height: 12px; border-radius: 50%; background: {{ledB}}; box-shadow: {{ledGlowB}}"></span></span>
+<span style="font-family: 'Chakra Petch', sans-serif; font-size: 14px; letter-spacing: 0.25em; color: #e2b857">{{linkLabel}}</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 12px">
+<sc-for list="{{levers}}" as="l" hint-placeholder-count="2">
+<div style="display: flex; flex-direction: column; gap: 2px; padding-left: 12px; border-left: 2px solid rgba(226,184,87,0.4)"><span style="font-family: 'Chakra Petch', sans-serif; font-size: 13px; letter-spacing: 0.2em; color: #f3ead7">{{l.name}}</span><span style="font-size: 13px; color: #b9c6bd">{{l.sub}}</span></div>
+</sc-for>
+</div>
+<div style="display: flex; flex-direction: column; gap: 12px; font-size: 13px; line-height: 1.35; color: #b9c6bd">
+<div style="display: flex; gap: 10px; align-items: flex-start"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#e2b857" stroke-width="1.6" aria-hidden="true"><rect x="5" y="9" width="5" height="12" rx="2.5"></rect><rect x="14" y="9" width="5" height="12" rx="2.5"></rect><path d="M12 6V1"></path></svg><span>Two fingers slide: both move</span></div>
+<div style="display: flex; gap: 10px; align-items: flex-start"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#e2b857" stroke-width="1.6" aria-hidden="true"><rect x="4" y="11" width="5" height="10" rx="2.5"></rect><rect x="15" y="7" width="5" height="10" rx="2.5"></rect><path d="M17.5 5V1"></path></svg><span>Hold one, slide the other: only that one</span></div>
+<div style="display: flex; gap: 10px; align-items: flex-start"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#e2b857" stroke-width="1.6" aria-hidden="true"><path d="M3 8h4M3 12h4M3 16h4M11 12h10M17 8l4 4-4 4"></path></svg><span>Three fingers right: {{nextSet}}</span></div>
+</div>
+<sc-if value="{{isBed}}" hint-placeholder-val="{{ false }}">
+<button onClick="{{toggleFan}}" aria-pressed="{{fanOn}}" style="align-self: flex-start; width: 200px; height: 72px; border-radius: 18px; border: 1px solid {{fanBorder}}; background: rgba(243,234,215,0.04); color: #f3ead7; cursor: pointer; display: flex; align-items: center; gap: 14px; padding: 0 18px">
+<span style="width: 22px; height: 44px; border-radius: 11px; background: #030504; box-shadow: inset 0 1px 4px rgba(0,0,0,0.9); position: relative; flex-shrink: 0"><span style="position: absolute; left: 3px; top: {{fanKnob}}; width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffffff, #8a8e90 70%)"></span></span>
+<span style="font-family: 'Chakra Petch', sans-serif; font-size: 14px; letter-spacing: 0.2em">CEILING FAN {{fanTxt}}</span>
+</button>
+</sc-if>
+</div>
+
+</div>
+</div>
+</div>
+
+<div style="height: 120px; box-sizing: border-box; padding: 0 40px; display: flex; align-items: center; gap: 16px; color: #d6d9d4; font-size: 15px">
+<span style="width: 260px; line-height: 1.4">Click-through demo. On the tablet these are finger gestures; here, pick one, then drag a lever.</span>
+<div style="display: flex; gap: 0; border: 1px solid #4a514e; border-radius: 14px; overflow: hidden">
+<button onClick="{{modeBoth}}" aria-pressed="{{bothOn}}" style="height: 56px; padding: 0 20px; border: 0; background: {{bothBg}}; color: {{bothFg}}; font-size: 15px; cursor: pointer">Two fingers: both move</button>
+<button onClick="{{modeOne}}" aria-pressed="{{oneOn}}" style="height: 56px; padding: 0 20px; border: 0; background: {{oneBg}}; color: {{oneFg}}; font-size: 15px; cursor: pointer">Hold + slide: one moves</button>
+</div>
+<button onClick="{{swipe}}" style="height: 56px; padding: 0 20px; border-radius: 14px; border: 1px solid #4a514e; background: transparent; color: #f3ead7; font-size: 15px; cursor: pointer">Three fingers right → {{nextSet}}</button>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"set":{"editor":"enum","options":["house","bedroom"],"default":"house","section":"Demo"},"$preview":{"width":1280,"height":920}}'>
+var SCENES=[{n:'Bright',dot:'#f3ead7'},{n:'Pink & Blue',dot:'linear-gradient(135deg,#e58fb7 50%,#6fa8e8 50%)'},{n:'Sunset Orange',dot:'#e8894a'},{n:'Movie',dot:'#7f8fd6'},{n:'Goodnight',dot:'#4b5d8a'},{n:'All off',dot:'rgba(243,234,215,0.2)'}];
+var SCENE_LV={'Bright':{t:100,m:100},'Pink & Blue':{t:0,m:80},'Sunset Orange':{t:0,m:80},'Movie':{t:0,m:20},'Goodnight':{t:0,m:0},'All off':{t:0,m:0}};
+function clamp(v){return Math.max(0,Math.min(100,Math.round(v)));}
+class Component extends DCLogic {
+get S(){var s=this.state||{};return {set:s.set||(this.props.set??'house'),mode:s.mode||'one',house:s.house||{t:0,m:60},bed:s.bed||{t:0,m:25},fan:s.fan===undefined?true:s.fan,scene:s.scene||null,deck:!!s.deck,front:!!s.front};}
+move(key,v){var S=this.S,cur=Object.assign({},S[S.set]),other=key==='t'?'m':'t';
+if(S.mode==='both'){var d=v-cur[key];cur[key]=clamp(v);cur[other]=clamp(cur[other]+d);}else{cur[key]=clamp(v);}
+var o={scene:null};o[S.set]=cur;this.setState(o);}
+lever(key,name,sub,v,c){var self=this,S=this.S;var ticks=[];for(var i=0;i<=10;i++){var major=i%5===0;var tl=key==='t'?(major?34:44):88;ticks.push({top:(36+(10-i)*36-1)+'px',left:tl+'px',w:major?'28px':'18px',c:major?'rgba(226,184,87,0.7)':'rgba(243,234,215,0.25)'});}
+var fill=key==='t'?'#f3ead7':'#e2b857';
+return {name:name,sub:sub,v:v,label:key==='t'?'TASK':'MOOD',txt:v?String(v):'OFF',unit:v?'%':'',numColor:v?'#f3ead7':'#7d8f84',
+top:((100-v)*3.6)+'px',stemTop:((100-v)*3.6+60)+'px',fillH:Math.max(0,v*3.6-8)+'px',fillColor:v?fill:'transparent',glow:v?'0 0 '+Math.round(6+v/6)+'px '+(key==='t'?'rgba(243,234,215,0.6)':'rgba(226,184,87,0.7)'):'none',
+lblLeft:key==='t'?'0px':'120px',ring:S.mode==='both'?'2px solid #e2b857':'2px solid transparent',ticks:ticks,aria:name+' level',
+set:function(e){self.move(key,+e.target.value);}};}
+renderVals(){
+var self=this,S=this.S,isBed=S.set==='bedroom',cur=S[S.set];
+var L=isBed?this.lever('t','TASK','Ceiling',cur.t):this.lever('t','TASK','Ceilings · pendants · mirrors',cur.t);
+var R=isBed?this.lever('m','MOOD','Vanity & closet glow',cur.m):this.lever('m','MOOD','Lamps · coves · strips',cur.m);
+var both=S.mode==='both';
+function flip(){self.setState({set:isBed?'house':'bedroom'});}
+return {
+isBed:isBed,isHouse:!isBed,setName:isBed?'Bedroom':'Whole house',nextSet:isBed?'whole house':'Bedroom',
+pages:[{aria:'Whole house levers',active:!isBed,w:!isBed?'28px':'8px',bg:!isBed?'#e2b857':'rgba(243,234,215,0.3)',go:function(){self.setState({set:'house'});}},{aria:'Bedroom levers',active:isBed,w:isBed?'28px':'8px',bg:isBed?'#e2b857':'rgba(243,234,215,0.3)',go:function(){self.setState({set:'bedroom'});}}],
+levers:[L,R],
+linkLabel:both?'LINKED':'SPLIT',ledA:'#e2b857',ledB:both?'#e2b857':'#2a3330',ledGlow:'0 0 10px rgba(226,184,87,0.8)',ledGlowB:both?'0 0 10px rgba(226,184,87,0.8)':'none',
+fanOn:S.fan,fanTxt:S.fan?'ON':'OFF',fanKnob:S.fan?'3px':'25px',fanBorder:S.fan?'#e2b857':'rgba(243,234,215,0.15)',
+toggleFan:function(){self.setState({fan:!S.fan});},
+scenes:SCENES.map(function(sc){var act=S.scene===sc.n;return {n:sc.n,dot:sc.dot,active:act,bg:act?'rgba(226,184,87,0.18)':'rgba(243,234,215,0.04)',border:act?'#e2b857':'rgba(243,234,215,0.12)',pick:function(){var lv=SCENE_LV[sc.n];self.setState({scene:sc.n,house:{t:lv.t,m:lv.m},bed:sc.n==='Goodnight'?{t:0,m:12}:{t:lv.t,m:lv.m}});}};}),
+deckOn:S.deck,deckLabel:S.deck?'Deck on':'Deck',deckBg:S.deck?'rgba(226,184,87,0.18)':'rgba(243,234,215,0.04)',deckBorder:S.deck?'#e2b857':'rgba(243,234,215,0.12)',
+frontOn:S.front,frontLabel:S.front?'Front on':'Front of house',frontBg:S.front?'rgba(226,184,87,0.18)':'rgba(243,234,215,0.04)',frontBorder:S.front?'#e2b857':'rgba(243,234,215,0.12)',
+toggleDeck:function(){self.setState({deck:!S.deck});},toggleFront:function(){self.setState({front:!S.front});},
+bothOn:both,oneOn:!both,bothBg:both?'#e2b857':'transparent',bothFg:both?'#10281f':'#f3ead7',oneBg:!both?'#e2b857':'transparent',oneFg:!both?'#10281f':'#f3ead7',
+modeBoth:function(){self.setState({mode:'both'});},modeOne:function(){self.setState({mode:'one'});},
+swipe:flip
+};
+}
+}
+</script>
+</body>
+</html>

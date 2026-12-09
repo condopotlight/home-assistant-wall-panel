@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sort your lights</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, practical, like a lighting designer's walk-through clipboard.
+   IDEA: an electrician's lighting schedule, one row per fixture, filled in room by room.
+   PICTURE: the live layer plan (rooms x layers) that fills in as you sort.
+   COLOUR and TYPE: warm paper white and ink; each layer gets one honest colour. Fraunces titles, Figtree text.
+   LAYOUT: plan first, then the schedule grouped by room, then five questions. One column under 760px. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#fbf8f2,#16140f);--card:light-dark(#ffffff,#211e17);--ink:light-dark(#1d1a14,#f1ebdd);
+  --muted:light-dark(#6f685b,#a89f8c);--line:light-dark(#e7e0d2,#3a352a);--soft:light-dark(#f3eee4,#2a261d);
+  --focus:light-dark(#1d1a14,#f1ebdd)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:600;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,4.4vw,48px)}h2{font-size:28px}h3{font-size:19px;font-weight:500}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}.inner{max-width:1180px;margin:0 auto}
+.lede{color:var(--muted);max-width:62ch;margin:10px 0 0}
+.status{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center;margin-top:22px}
+.meter{flex:1 1 260px;height:12px;border-radius:99px;background:var(--soft);overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:var(--ink);border-radius:99px;transition:width .4s}
+.count{font-weight:600;white-space:nowrap}.save{font-size:14px;color:var(--muted)}
+.notice{margin-top:14px;padding:12px 16px;border-radius:12px;background:var(--soft);font-size:15px;display:none}
+/* plan */
+.plan{margin-top:28px;border:1px solid var(--line);border-radius:18px;background:var(--card);overflow-x:auto}
+.plan table{border-collapse:collapse;width:100%;min-width:760px}
+.plan th,.plan td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:14px}
+.plan thead th{font-weight:600;white-space:nowrap}
+.plan tbody th{font-weight:600;white-space:nowrap;width:150px}
+.plan tr:last-child>*{border-bottom:0}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:baseline}
+.pill{display:inline-block;margin:2px 4px 2px 0;padding:2px 9px;border-radius:99px;font-size:13px;color:#fff;white-space:nowrap}
+.pill.sug{background:transparent!important;color:var(--ink);border:1px dashed var(--muted)}
+.empty{color:var(--line)}
+/* schedule */
+.tools{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 6px}
+.room{margin-top:30px}.room-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;border-bottom:2px solid var(--ink);padding-bottom:8px}
+.room-head small{color:var(--muted);font-size:14px}
+.row{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,2fr);gap:14px 24px;padding:18px 0;border-bottom:1px solid var(--line)}
+.who h3{display:flex;align-items:center;gap:8px}
+.tag{font-size:13px;color:var(--muted)}.tag b{font-weight:500;color:var(--ink)}
+.state{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;background:var(--soft);color:var(--muted);margin-left:2px}
+.state.ok{background:light-dark(#e3f1e6,#1f3524);color:light-dark(#22683a,#8fd3a2)}
+.ctl{display:grid;gap:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{appearance:none;border:1px solid var(--line);background:var(--card);color:var(--ink);font:500 14px Figtree,sans-serif;
+  padding:8px 12px;min-height:40px;border-radius:99px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.chip[aria-pressed=true]{background:var(--c);border-color:var(--c);color:#fff}
+.chip.sug{border-style:dashed;border-color:var(--c)}
+.line2{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+select,input[type=text],textarea{font:16px Figtree,sans-serif;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:44px}
+input[type=text]{flex:1 1 180px}textarea{width:100%;min-height:96px;resize:vertical}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{appearance:none;border:0;border-right:1px solid var(--line);background:var(--card);color:var(--ink);font:500 14px Figtree,sans-serif;padding:0 12px;min-height:44px;cursor:pointer}
+.seg button:last-child{border-right:0}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.btn{appearance:none;border:1px solid var(--ink);background:var(--ink);color:var(--bg);font:600 15px Figtree,sans-serif;padding:0 16px;min-height:44px;border-radius:10px;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink)}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+/* questions */
+.q{padding:20px 0;border-bottom:1px solid var(--line)}.q p{margin:4px 0 12px;color:var(--muted);font-size:15px}
+.opts{display:grid;gap:8px}
+.opt{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);cursor:pointer}
+.opt input{margin-top:4px;width:18px;height:18px;accent-color:var(--ink)}
+.opt span small{display:block;color:var(--muted);font-size:14px}
+footer{color:var(--muted);font-size:14px}
+@media(max-width:760px){.row{grid-template-columns:minmax(0,1fr)}.plan tbody th{width:auto}}
+@media(prefers-reduced-motion:reduce){.meter i{transition:none}}
+</style>
+</head>
+<body>
+<section class="band"><div class="inner">
+  <h1>Sort every light in the bungalow</h1>
+  <p class="lede">Give each light a room and a layer, so the wall panel can keep things simple: one tap for a room, then layers (main, accent, task) when you want more. My guesses are filled in with dashed outlines. Tap “Looks right” or change them.</p>
+  <div class="status"><div class="meter" aria-hidden="true"><i id="bar"></i></div><span class="count" id="count">0 of 0 sorted</span><span class="save" id="save">Connecting…</span></div>
+  <div class="notice" id="notice"></div>
+  <div class="plan" id="plan"></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="inner">
+  <h2>Light schedule</h2>
+  <div class="tools"><button class="btn ghost" id="acceptAll">Accept all my guesses</button><button class="btn ghost" id="copy">Copy answers</button></div>
+  <div id="rooms"></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="inner">
+  <h2>Five questions about how you live with light</h2>
+  <div id="questions"></div>
+  <div class="q"><h3>Anything else I should know?</h3><p>Rooms you use most, bulbs that buzz when dimmed, lights guests should never touch…</p><textarea id="notes" aria-label="Anything else"></textarea></div>
+  <p style="margin-top:22px"><button class="btn" id="done">I'm done: tell Claude</button> <span class="save" id="doneMsg"></span></p>
+</div></section>
+<section class="band" style="padding-top:0"><div class="inner"><footer>Pulled from your Home Assistant on December 4, 2026: 25 lights plus 3 switched devices. Answers save to this page as you go.</footer></div></section>
+
+<script>
+{
+const LAYERS=[
+ {id:'main',name:'Main',hint:'overhead, lights the room',c:'#c97f12'},
+ {id:'accent',name:'Accent',hint:'mood: strips, cove, lamps',c:'#c8336b'},
+ {id:'task',name:'Task',hint:'focused: island, mirror',c:'#2a6fc0'},
+ {id:'feature',name:'Feature',hint:'decor or statement piece',c:'#7d4fc6'},
+ {id:'outdoor',name:'Outdoor',hint:'deck, gazebo, security',c:'#2f7d4f'},
+ {id:'utility',name:'Utility',hint:'storage, rarely on',c:'#6b7079'},
+ {id:'none',name:'Not a light',hint:'fan or other device',c:'#8f887a'}];
+const ROOMS=['Living Room','Kitchen','Dining Room','Bedroom','Office','Front Foyer','Stairs','Main Bathroom','Powder Room','Basement','Deck & Gazebo','Front of House'];
+const L=(id,name,tech,ha,room,layer)=>({id,name,tech,ha,room,layer});
+const LIGHTS=[
+ L('light.living_room_living_room_main_lights','Living Room Main Lights','Lutron dimmer','Living Room','Living Room','main'),
+ L('light.living_room_living_room_cove_lights','Living Room Cove Lights','Lutron dimmer','Living Room','Living Room','accent'),
+ L('light.living_room_floor_lamp','Living Room Floor Lamp','Govee colour lamp','Living Room','Living Room','accent'),
+ L('light.beams','Beams','MiBoxer colour LED','No room in HA','','accent'),
+ L('light.floor_leds','Floor LEDs','MiBoxer colour LED','No room in HA','','accent'),
+ L('light.smart_led_strip','Smart LED Strip','Tuya colour strip, offline now','No room in HA','','accent'),
+ L('light.kitchen_kitchen_main_lights','Kitchen Main Lights','Lutron dimmer','Kitchen','Kitchen','main'),
+ L('light.kitchen_kitchen_island_multilights','Kitchen Island Multi-lights','Lutron dimmer','Kitchen','Kitchen','task'),
+ L('light.kitchen_kitchen_island_single','Kitchen Island Single','Lutron dimmer','Kitchen','Kitchen','task'),
+ L('light.dining_room_dining_room_main_lights','Dining Room Main Lights','Lutron dimmer','Dining Room','Dining Room','main'),
+ L('light.master_bedroom_master_bedroom_main_lights','Master Bedroom Main Lights','Lutron dimmer','Master Bedroom','Bedroom','main'),
+ L('light.bedroom_under_vanity','Under Vanity','Hue lightstrip','Bedroom','Bedroom','accent'),
+ L('light.bedroom_above_closet','Above Closet','Hue lightstrip','Bedroom','Bedroom','accent'),
+ L('switch.master_bedroom_master_bedroom_ceiling_fan','Bedroom Ceiling Fan','Lutron fan control','Master Bedroom','Bedroom','none'),
+ L('light.office_office_main_lights','Office Main Lights','Lutron dimmer','Office','Office','main'),
+ L('light.front_foyer_front_foyer_main_lights','Front Foyer Main Lights','Lutron dimmer','Front Foyer','Front Foyer','main'),
+ L('light.front_foyer_front_foyer_front_accent','Front Foyer Front Accent','Lutron dimmer','Front Foyer','Front Foyer','accent'),
+ L('light.stairs_stairs_main_lights','Stairs Main Lights','Lutron dimmer','Stairs','Stairs','main'),
+ L('light.master_bathroom_master_bathroom_main_lights','Master Bathroom Main Lights','Lutron dimmer','Master Bathroom','Main Bathroom','main'),
+ L('light.master_mirrors','Master Mirrors','MiBoxer LED controller','Master Bathroom','Main Bathroom','task'),
+ L('light.powder_bathroom_powder_bathroom_main_lights','Powder Bathroom Main Lights','Lutron dimmer','Powder Bathroom','Powder Room','main'),
+ L('light.powder_wall','Powder Wall','MiBoxer LED controller','Powder Bathroom','Powder Room','accent'),
+ L('light.powder_mirror','Powder Mirror','MiBoxer LED controller','Powder Bathroom','Powder Room','task'),
+ L('light.basement_storage_area_basement_storage_area_main_lights','Basement Storage Main Lights','Lutron dimmer','Basement Storage Area','Basement','utility'),
+ L('light.exterior_exterior_flood_light','Exterior Flood Light','Lutron dimmer','Exterior','','outdoor'),
+ L('light.deck_floodlight','Deck Floodlight','Reolink camera light','Exterior','Deck & Gazebo','outdoor'),
+ L('switch.tp_link_smart_plug_73d0_handrails_gazebo','Gazebo Handrails','Kasa smart plug','Exterior','Deck & Gazebo','outdoor'),
+ L('switch.tp_link_smart_plug_73d0_gazebo_fan','Gazebo Fan','Kasa smart plug','Exterior','Deck & Gazebo','none')];
+const QUESTIONS=[
+ {id:'tap',title:'When you tap a room on the panel, what should happen?',p:'This is the everyday, one-tap action.',opts:[
+  ['main','Just the main lights','Layers stay as they are'],['all','Every light in the room','Main, accent and task together'],
+  ['smart','Whatever suits the time of day','Bright in the day, accents only at night'],['last','Bring back how I last had it','']]},
+ {id:'layers',title:'What should the layer controls feel like?',p:'Shown after a two-finger swipe up on a room.',opts:[
+  ['toggles','A switch per layer','Main / Accent / Task, each on or off'],['sliders','A dimmer per layer','Drag each layer up or down'],
+  ['presets','Named looks per room','Bright, Relax, Night, Off'],['lights','Every individual light','Most control, least simple']]},
+ {id:'night',title:'After about 10 pm, how should lights behave?',p:'',opts:[
+  ['dim','Come on dim and warm','Never blinding at night'],['same','Same as daytime',''],
+  ['accent','Accents only, mains stay off unless I ask','']]},
+ {id:'users',title:'Who else uses the wall panel?',p:'This sets how much can be hidden away.',opts:[
+  ['me','Mostly me',''],['partner','Me and a partner',''],['guests','Guests and family often','Must be obvious at a glance'],['kids','Kids','Bigger, fewer buttons']]},
+ {id:'outside',title:'How should the deck and gazebo appear?',p:'Handrails, gazebo fan and floodlights.',opts:[
+  ['room','As their own room, like any other',''],['scene','A single “Deck” button that sets everything',''],
+  ['seasonal','Only in the warm months','Hidden November to April'],['security','Floodlights apart, as security','']]}];
+
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const key=id=>id.replace(/\./g,'__');
+const layerOf=id=>LAYERS.find(l=>l.id===id);
+const ans={}; // key -> {room,layer,use,nick,ok}
+let prefs={}; let db=null; let canWrite=true;
+const cur=l=>Object.assign({room:l.room,layer:l.layer,use:'',nick:'',ok:false},ans[key(l.id)]||{});
+
+function renderPlan(){
+  const rows=ROOMS.concat(['Not set yet']).map(r=>{
+    const inRoom=LIGHTS.filter(l=>(cur(l).room||'Not set yet')===r);
+    if(!inRoom.length) return '';
+    const cells=LAYERS.map(ly=>{
+      const ls=inRoom.filter(l=>cur(l).layer===ly.id);
+      return '<td>'+(ls.length?ls.map(l=>{const a=cur(l);return '<span class="pill'+(a.ok?'':' sug')+'" style="background:'+ly.c+'">'+esc(a.nick||l.name.replace(r+' ','').replace('Master ','').replace(' Lights',''))+'</span>'}).join(''):'<span class="empty">·</span>')+'</td>';}).join('');
+    return '<tr><th scope="row">'+esc(r)+'</th>'+cells+'</tr>';}).join('');
+  document.getElementById('plan').innerHTML='<table><thead><tr><th>Room</th>'+LAYERS.map(l=>'<th><span class="dot" style="background:'+l.c+'"></span>'+l.name+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table>';
+  const done=LIGHTS.filter(l=>cur(l).ok&&cur(l).room).length;
+  document.getElementById('count').textContent=done+' of '+LIGHTS.length+' sorted';
+  document.getElementById('bar').style.width=(done/LIGHTS.length*100)+'%';
+}
+
+function rowHtml(l){
+  const a=cur(l),k=key(l.id);
+  return '<div class="row" id="r-'+k+'"><div class="who"><h3>'+esc(l.name)+' <span class="state'+(a.ok?' ok':'')+'">'+(a.ok?'Sorted':'Guess')+'</span></h3>'+
+   '<div class="tag">'+esc(l.tech)+' · in HA: <b>'+esc(l.ha)+'</b></div></div><div class="ctl">'+
+   '<div class="chips" role="group" aria-label="Layer">'+LAYERS.map(ly=>'<button class="chip'+(!a.ok&&a.layer===ly.id?' sug':'')+'" style="--c:'+ly.c+'" data-k="'+k+'" data-layer="'+ly.id+'" aria-pressed="'+(a.ok&&a.layer===ly.id)+'" title="'+ly.hint+'">'+ly.name+'</button>').join('')+'</div>'+
+   '<div class="line2"><select data-k="'+k+'" data-f="room" aria-label="Room for '+esc(l.name)+'"><option value="">Choose room…</option>'+ROOMS.map(r=>'<option'+(a.room===r?' selected':'')+'>'+r+'</option>').join('')+'</select>'+
+   '<div class="seg" role="group" aria-label="How often">'+['Daily','Sometimes','Rarely'].map(u=>'<button data-k="'+k+'" data-use="'+u+'" aria-pressed="'+(a.use===u)+'">'+u+'</button>').join('')+'</div>'+
+   '<input type="text" data-k="'+k+'" data-f="nick" placeholder="Nickname (optional)" value="'+esc(a.nick)+'" aria-label="Nickname">'+
+   (a.ok?'':'<button class="btn ghost" data-k="'+k+'" data-ok="1">Looks right</button>')+'</div></div></div>';
+}
+
+function renderRooms(){
+  const groups={};LIGHTS.forEach(l=>{const g=l.room||'Needs a room';(groups[g]=groups[g]||[]).push(l)});
+  const order=ROOMS.filter(r=>groups[r]).concat(groups['Needs a room']?['Needs a room']:[]);
+  document.getElementById('rooms').innerHTML=order.map(g=>'<div class="room"><div class="room-head"><h2>'+esc(g)+'</h2><small>'+groups[g].length+' item'+(groups[g].length>1?'s':'')+(g==='Needs a room'?' · these have no room in Home Assistant yet':'')+'</small></div>'+groups[g].map(rowHtml).join('')+'</div>').join('');
+}
+function refreshRow(l){const el=document.getElementById('r-'+key(l.id));if(el){const f=document.activeElement&&document.activeElement.dataset.f==='nick'?document.activeElement.dataset.k:null;el.outerHTML=rowHtml(l);if(f){const n=document.querySelector('input[data-k="'+f+'"]');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}}}}
+
+function renderQuestions(){
+  document.getElementById('questions').innerHTML=QUESTIONS.map(q=>'<div class="q"><h3>'+q.title+'</h3>'+(q.p?'<p>'+q.p+'</p>':'<p></p>')+'<div class="opts">'+q.opts.map(o=>'<label class="opt"><input type="radio" name="'+q.id+'" value="'+o[0]+'"'+(prefs[q.id]===o[0]?' checked':'')+'><span>'+o[1]+(o[2]?'<small>'+o[2]+'</small>':'')+'</span></label>').join('')+'</div></div>').join('');
+  document.getElementById('notes').value=prefs.notes||'';
+}
+
+const saveEl=document.getElementById('save');
+const writing={};const queued={};
+async function persist(path,data){
+  if(!db||!canWrite){saveEl.textContent='Saved in this view only';return}
+  if(writing[path]){queued[path]=data;return}
+  writing[path]=true;saveEl.textContent='Saving…';
+  try{await db.doc(path).set(data);saveEl.textContent='All changes saved'}
+  catch(e){if(e&&e.code==='invalid_argument'){canWrite=false;saveEl.textContent='Read-only for you'}else saveEl.textContent='Couldn’t save, will retry on next change'}
+  writing[path]=false;
+  if(queued[path]){const d=queued[path];delete queued[path];persist(path,d)}
+}
+function change(l,patch){const k=key(l.id);ans[k]=Object.assign(cur(l),patch,{ok:true,id:l.id,name:l.name,at:new Date().toLocaleString()});renderPlan();refreshRow(l);persist('lights/'+k,ans[k])}
+const byKey=k=>LIGHTS.find(l=>key(l.id)===k);
+
+document.getElementById('rooms').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-k]');if(!b)return;const l=byKey(b.dataset.k);
+  if(b.dataset.layer)change(l,{layer:b.dataset.layer});
+  else if(b.dataset.use)change(l,{use:b.dataset.use});
+  else if(b.dataset.ok)change(l,{});
+});
+document.getElementById('rooms').addEventListener('change',e=>{const t=e.target;if(t.dataset.f==='room')change(byKey(t.dataset.k),{room:t.value})});
+let nickTimer;document.getElementById('rooms').addEventListener('input',e=>{const t=e.target;if(t.dataset.f!=='nick')return;clearTimeout(nickTimer);nickTimer=setTimeout(()=>change(byKey(t.dataset.k),{nick:t.value.trim()}),700)});
+document.getElementById('acceptAll').addEventListener('click',async()=>{
+  for(const l of LIGHTS){const a=cur(l);if(a.ok||!a.room)continue;const k=key(l.id);ans[k]=Object.assign(a,{ok:true,id:l.id,name:l.name,at:new Date().toLocaleString()});await persist('lights/'+k,ans[k])}
+  renderPlan();renderRooms();
+  const left=LIGHTS.filter(l=>!cur(l).room).length;
+  if(left){const n=document.getElementById('notice');n.style.display='block';n.textContent=left+' light'+(left>1?'s still need':' still needs')+' a room. They are under “Needs a room” below.'}
+});
+function savePrefs(){persist('prefs/main',Object.assign({},prefs,{at:new Date().toLocaleString()}))}
+document.getElementById('questions').addEventListener('change',e=>{if(e.target.type==='radio'){prefs[e.target.name]=e.target.value;savePrefs()}});
+let notesTimer;document.getElementById('notes').addEventListener('input',e=>{clearTimeout(notesTimer);notesTimer=setTimeout(()=>{prefs.notes=e.target.value;savePrefs()},800)});
+document.getElementById('done').addEventListener('click',()=>{prefs.done=true;savePrefs();document.getElementById('doneMsg').textContent='Thanks. Go back to the chat and say you’re done.'});
+document.getElementById('copy').addEventListener('click',async e=>{
+  const out={lights:LIGHTS.map(l=>({id:l.id,...cur(l)})),prefs};
+  try{await navigator.clipboard.writeText(JSON.stringify(out,null,1));e.target.textContent='Copied'}catch(_){e.target.textContent='Copy blocked here'}
+  setTimeout(()=>e.target.textContent='Copy answers',2000);
+});
+
+renderPlan();renderRooms();renderQuestions();
+
+(async()=>{
+  const timer=setTimeout(()=>{saveEl.textContent='Can’t reach saved answers yet'},10000);
+  try{db=await window.claude?.use?.('db')}catch(_){db=null}
+  if(!db){clearTimeout(timer);saveEl.textContent='Not saving';const n=document.getElementById('notice');n.style.display='block';n.textContent='Answers can’t be saved in this view. Sign in to Claude, or use “Copy answers” when you finish and paste them into the chat.';return}
+  let first=true;
+  db.collection('lights').onSnapshot(s=>{
+    clearTimeout(timer);
+    if(first){s.docs.forEach(d=>{if(d.exists)ans[d.id]=Object.assign({},d.data())});renderRooms();first=false}
+    else s.docChanges().forEach(c=>{if(c.type==='removed'||c.doc.metadata.hasPendingWrites)return;ans[c.doc.id]=Object.assign({},c.doc.data());const l=byKey(c.doc.id);if(l&&!document.getElementById('r-'+c.doc.id)?.contains(document.activeElement))refreshRow(l)});
+    renderPlan();
+    if(!s.metadata.fromCache)saveEl.textContent='Answers load and save automatically';
+  },()=>{clearTimeout(timer);saveEl.textContent='Saved answers unavailable'});
+  db.doc('prefs/main').onSnapshot(d=>{if(d.exists){prefs=Object.assign({},d.data());renderQuestions()}},()=>{});
+})();
+}
+</script>
+</body>
+</html>

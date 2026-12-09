@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A1 Layer mixer</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&amp;family=Inter:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#e2b857}a:hover{color:#f3ead7}
+button{font-family:inherit}
+input.fd{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; position: relative; overflow: hidden; background: #0d241d; color: #f3ead7; font-family: Inter, system-ui, sans-serif; padding: 40px 48px 0; display: flex; flex-direction: column; gap: 28px">
+
+<div style="display: flex; justify-content: space-between; align-items: flex-end">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<div style="font-family: 'Cormorant Garamond', serif; font-size: 88px; line-height: 0.9; font-weight: 500">{{clock}}</div>
+<div style="font-size: 18px; color: #b9c6bd">Friday, December 4 · Stouffville −3°</div>
+</div>
+<div style="display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-radius: 999px; border: 1px solid rgba(226,184,87,0.35); font-size: 16px; color: #e2b857">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"></path></svg>
+<span>{{modeLabel}}</span>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 40px; flex-grow: 1; min-height: 0">
+
+<div style="display: flex; flex-direction: column; gap: 12px">
+<div style="font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; color: #b9c6bd">Scenes</div>
+<sc-for list="{{scenes}}" as="sc" hint-placeholder-count="6">
+<button onClick="{{sc.pick}}" aria-pressed="{{sc.active}}" style="display: flex; align-items: center; gap: 14px; height: 58px; padding: 0 18px; border-radius: 16px; border: 1px solid {{sc.border}}; background: {{sc.bg}}; color: #f3ead7; font-size: 18px; text-align: left; cursor: pointer">
+<span style="width: 22px; height: 22px; border-radius: 50%; background: {{sc.dot}}; flex-shrink: 0"></span>
+<span>{{sc.n}}</span>
+</button>
+</sc-for>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 22px">
+<sc-for list="{{masters}}" as="f" hint-placeholder-count="2">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; justify-content: space-between; align-items: baseline">
+<div style="display: flex; align-items: baseline; gap: 14px">
+<span style="font-family: 'Cormorant Garamond', serif; font-size: 40px; font-weight: 600">{{f.label}}</span>
+<span style="font-size: 16px; color: #b9c6bd">{{f.sub}}</span>
+</div>
+<span style="font-size: 16px; color: #e2b857">{{f.count}}</span>
+</div>
+<div style="position: relative; height: 112px; border-radius: 28px; background: rgba(243,234,215,0.06); border: 1px solid rgba(226,184,87,0.18); overflow: hidden">
+<div style="position: absolute; left: 0; top: 0; bottom: 0; width: {{f.pct}}; background: {{f.fill}}"></div>
+<div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 32px; pointer-events: none">
+<span style="font-family: 'Cormorant Garamond', serif; font-size: 56px; font-weight: 600; color: {{f.txtColor}}">{{f.txt}}</span>
+<span style="font-size: 15px; color: {{f.txtColor}}">Whole house</span>
+</div>
+<input class="fd" type="range" min="0" max="100" value="{{f.v}}" onChange="{{f.set}}" aria-label="{{f.aria}}">
+</div>
+</div>
+</sc-for>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+<button onClick="{{toggleDeck}}" aria-pressed="{{deckOn}}" style="display: flex; align-items: center; gap: 16px; height: 76px; padding: 0 22px; border-radius: 20px; border: 1px solid {{deckBorder}}; background: {{deckBg}}; color: #f3ead7; font-size: 19px; cursor: pointer">
+<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 10l9-6 9 6"></path><path d="M5 10v9M19 10v9M3 19h18M9 19v-5h6v5"></path></svg>
+<span style="display: flex; flex-direction: column; align-items: flex-start; gap: 2px"><span>Deck &amp; gazebo</span><span style="font-size: 14px; color: #b9c6bd">{{deckSub}}</span></span>
+</button>
+<button onClick="{{toggleFront}}" aria-pressed="{{frontOn}}" style="display: flex; align-items: center; gap: 16px; height: 76px; padding: 0 22px; border-radius: 20px; border: 1px solid {{frontBorder}}; background: {{frontBg}}; color: #f3ead7; font-size: 19px; cursor: pointer">
+<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 20V10l8-6 8 6v10"></path><path d="M10 20v-6h4v6"></path></svg>
+<span style="display: flex; flex-direction: column; align-items: flex-start; gap: 2px"><span>Front of house</span><span style="font-size: 14px; color: #b9c6bd">{{frontSub}}</span></span>
+</button>
+</div>
+</div>
+</div>
+
+<button onClick="{{openSheet}}" style="align-self: center; display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 26px; margin-bottom: 18px; border-radius: 999px; border: 1px solid rgba(226,184,87,0.3); background: rgba(243,234,215,0.04); color: #e2b857; font-size: 16px; cursor: pointer">
+<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="5" y="9" width="5" height="12" rx="2.5"></rect><rect x="14" y="9" width="5" height="12" rx="2.5"></rect><path d="M12 7V2M9.5 4.5L12 2l2.5 2.5"></path></svg>
+<span>Two fingers up for rooms</span>
+</button>
+
+<sc-if value="{{sheetOpen}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; background: rgba(5,15,12,0.55)"></div>
+<div style="position: absolute; left: 0; right: 0; bottom: 0; height: 640px; box-sizing: border-box; background: #12302a; border-top: 1px solid rgba(226,184,87,0.35); border-radius: 36px 36px 0 0; padding: 14px 40px 32px; display: flex; flex-direction: column; gap: 18px">
+<button onClick="{{closeSheet}}" aria-label="Close rooms" style="align-self: center; width: 120px; height: 28px; border: 0; background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center"><span style="width: 64px; height: 6px; border-radius: 3px; background: rgba(243,234,215,0.35)"></span></button>
+<div style="display: flex; justify-content: space-between; align-items: baseline">
+<span style="font-family: 'Cormorant Garamond', serif; font-size: 40px; font-weight: 600">Rooms</span>
+<span style="font-size: 15px; color: #b9c6bd">{{tapHint}}</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 28px">
+<sc-for list="{{rooms}}" as="r" hint-placeholder-count="10">
+<div style="display: grid; grid-template-columns: 190px minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: center; height: 76px">
+<button onClick="{{r.tap}}" aria-pressed="{{r.on}}" style="display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 14px; border-radius: 16px; border: 1px solid {{r.border}}; background: {{r.bg}}; color: #f3ead7; font-size: 17px; text-align: left; cursor: pointer">
+<span style="width: 12px; height: 12px; border-radius: 50%; background: {{r.dot}}; flex-shrink: 0"></span>
+<span>{{r.name}}</span>
+</button>
+<sc-for list="{{r.faders}}" as="f" hint-placeholder-count="2">
+<div style="position: relative; height: 52px; border-radius: 14px; background: rgba(243,234,215,0.06); overflow: hidden; opacity: {{f.op}}">
+<div style="position: absolute; left: 0; top: 0; bottom: 0; width: {{f.pct}}; background: {{f.fill}}"></div>
+<div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; font-size: 14px; pointer-events: none; color: {{f.txtColor}}"><span>{{f.label}}</span><span>{{f.txt}}</span></div>
+<sc-if value="{{f.live}}" hint-placeholder-val="{{ true }}"><input class="fd" type="range" min="0" max="100" value="{{f.v}}" onChange="{{f.set}}" aria-label="{{f.aria}}"></sc-if>
+</div>
+</sc-for>
+</div>
+</sc-for>
+</div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"time":{"editor":"enum","options":["day","night"],"default":"night","section":"Demo"},"sheet":{"editor":"boolean","default":false,"section":"Demo"},"$preview":{"width":1280,"height":800}}'>
+var ROOMS=[
+{id:'living',name:'Living Room',task:['Ceiling'],accent:['Cove','Floor lamp','Beams','Floor LEDs']},
+{id:'kitchen',name:'Kitchen',task:['Ceiling','Island pendants','Island light'],accent:[]},
+{id:'dining',name:'Dining',task:['Ceiling'],accent:[]},
+{id:'bedroom',name:'Bedroom',task:['Ceiling'],accent:['Vanity strip','Closet strip']},
+{id:'office',name:'Office',task:['Ceiling'],accent:[]},
+{id:'foyer',name:'Front Foyer',task:['Ceiling'],accent:['Accent light']},
+{id:'stairs',name:'Stairs',task:[],accent:['Stair light']},
+{id:'bath',name:'Main Bath',task:['Ceiling','Mirrors'],accent:[]},
+{id:'powder',name:'Powder Room',task:['Ceiling'],accent:['Wall light','Mirror light']},
+{id:'basement',name:'Basement',task:['Utility'],accent:['LED strip']}
+];
+var START={living:{t:0,a:60},kitchen:{t:70,a:0},dining:{t:0,a:0},bedroom:{t:0,a:0},office:{t:0,a:0},foyer:{t:0,a:35},stairs:{t:0,a:0},bath:{t:0,a:0},powder:{t:0,a:0},basement:{t:0,a:0}};
+var SCENES=[{n:'Bright',dot:'#f3ead7'},{n:'Pink & Blue',dot:'linear-gradient(135deg,#e58fb7 50%,#6fa8e8 50%)'},{n:'Sunset Orange',dot:'#e8894a'},{n:'Movie',dot:'#7f8fd6'},{n:'Goodnight',dot:'#4b5d8a'},{n:'All off',dot:'transparent; border: 2px solid #b9c6bd'}];
+function copyLv(lv){var o={};for(var k in lv){o[k]={t:lv[k].t,a:lv[k].a};}return o;}
+function sceneLv(n){var o={};ROOMS.forEach(function(r){o[r.id]={t:0,a:0};});
+if(n==='Bright'){ROOMS.forEach(function(r){o[r.id]={t:r.task.length?100:0,a:r.accent.length?100:0};});}
+if(n==='Pink & Blue'||n==='Sunset Orange'){o.living={t:0,a:80};o.bedroom={t:0,a:60};}
+if(n==='Movie'){o.living={t:0,a:20};}
+if(n==='Goodnight'){o.bedroom={t:0,a:12};}
+return o;}
+function fill(v){return v>0?'rgba(226,184,87,'+(0.35+v/220).toFixed(2)+')':'transparent';}
+class Component extends DCLogic {
+get S(){var s=this.state||{};return {lv:s.lv||START,scene:s.scene===undefined?null:s.scene,deck:!!s.deck,front:!!s.front,sheet:s.sheet===undefined?(this.props.sheet??false):s.sheet};}
+night(){return (this.props.time??'night')==='night';}
+setLv(lv,scene){this.setState({lv:lv,scene:scene||null});}
+setRoom(id,key,v){var lv=copyLv(this.S.lv);lv[id][key]=v;this.setLv(lv);}
+setAll(key,v){var lv=copyLv(this.S.lv);ROOMS.forEach(function(r){if((key==='t'?r.task:r.accent).length){lv[r.id][key]=v;}});this.setLv(lv);}
+tap(r){var lv=copyLv(this.S.lv),c=lv[r.id],n=this.night();
+if(c.t>0||c.a>0){lv[r.id]={t:0,a:0};}
+else if(n&&r.accent.length){lv[r.id]={t:0,a:45};}
+else if(n){lv[r.id]={t:30,a:0};}
+else{lv[r.id]={t:r.task.length?100:0,a:r.accent.length?50:0};}
+this.setLv(lv);}
+renderVals(){
+var self=this,S=this.S,lv=S.lv,n=this.night();
+function avg(key){var list=ROOMS.filter(function(r){return (key==='t'?r.task:r.accent).length;});var on=list.filter(function(r){return lv[r.id][key]>0;});var sum=0;on.forEach(function(r){sum+=lv[r.id][key];});return {v:on.length?Math.round(sum/on.length):0,on:on.length,total:list.length};}
+var t=avg('t'),a=avg('a');
+function master(label,sub,m,key){return {label:label,sub:sub,v:m.v,pct:m.v+'%',fill:fill(m.v),txt:m.v?m.v+'%':'Off',txtColor:m.v>55?'#0d241d':'#f3ead7',count:m.on+' of '+m.total+' rooms on',aria:label+' lights, whole house',set:function(e){self.setAll(key,+e.target.value);}};}
+var rooms=ROOMS.map(function(r){var c=lv[r.id],on=c.t>0||c.a>0;
+function f(label,key,has){var v=c[key];return {label:label,v:v,pct:v+'%',fill:fill(v),txt:has?(v?v+'%':'Off'):'None',txtColor:v>55?'#0d241d':'#f3ead7',op:has?1:0.35,live:has,aria:r.name+' '+label,set:function(e){self.setRoom(r.id,key,+e.target.value);}};}
+return {name:r.name,on:on,dot:on?'#e2b857':'rgba(243,234,215,0.25)',bg:on?'rgba(226,184,87,0.16)':'rgba(243,234,215,0.04)',border:on?'rgba(226,184,87,0.6)':'rgba(243,234,215,0.12)',tap:function(){self.tap(r);},faders:[f('Task','t',r.task.length>0),f('Accent','a',r.accent.length>0)]};});
+return {
+clock:n?'8:40':'2:15',
+modeLabel:n?'Evening · accents lead':'Daytime · task lights lead',
+tapHint:n?'Tap a room: accents on, ceilings stay off':'Tap a room: full brightness',
+scenes:SCENES.map(function(sc){var act=S.scene===sc.n;return {n:sc.n,dot:sc.dot,active:act,bg:act?'rgba(226,184,87,0.18)':'rgba(243,234,215,0.04)',border:act?'#e2b857':'rgba(243,234,215,0.12)',pick:function(){self.setLv(sceneLv(sc.n),sc.n);}};}),
+masters:[master('Task','ceilings, pendants, mirrors',t,'t'),master('Accent','lamps, coves, strips',a,'a')],
+deckOn:S.deck,deckSub:S.deck?'Flood, handrails, fan on':'Off',deckBg:S.deck?'rgba(226,184,87,0.18)':'rgba(243,234,215,0.04)',deckBorder:S.deck?'#e2b857':'rgba(243,234,215,0.12)',
+frontOn:S.front,frontSub:S.front?'Flood on':'Off',frontBg:S.front?'rgba(226,184,87,0.18)':'rgba(243,234,215,0.04)',frontBorder:S.front?'#e2b857':'rgba(243,234,215,0.12)',
+toggleDeck:function(){self.setState({deck:!S.deck});},
+toggleFront:function(){self.setState({front:!S.front});},
+sheetOpen:S.sheet,
+openSheet:function(){self.setState({sheet:true});},
+closeSheet:function(){self.setState({sheet:false});},
+rooms:rooms
+};
+}
+}
+</script>
+</body>
+</html>

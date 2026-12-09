@@ -1,0 +1,53 @@
+<resources>
+    <string-array name="idle_labels">
+        <item>Never</item>
+        <item>30 seconds</item>
+        <item>1 minute</item>
+        <item>2 minutes</item>
+        <item>5 minutes</item>
+        <item>10 minutes</item>
+        <item>30 minutes</item>
+    </string-array>
+    <string-array name="idle_values">
+        <item>0</item>
+        <item>30</item>
+        <item>60</item>
+        <item>120</item>
+        <item>300</item>
+        <item>600</item>
+        <item>1800</item>
+    </string-array>
+
+    <string-array name="saver_labels">
+        <item>Dim to black (motion wake works)</item>
+        <item>Turn screen off (wake from Home Assistant only)</item>
+    </string-array>
+    <string-array name="saver_values">
+        <item>dim</item>
+        <item>off</item>
+    </string-array>
+
+    <string-array name="full_ui_labels">
+        <item>1 minute idle</item>
+        <item>2 minutes idle</item>
+        <item>5 minutes idle</item>
+        <item>10 minutes idle</item>
+    </string-array>
+    <string-array name="full_ui_values">
+        <item>60</item>
+        <item>120</item>
+        <item>300</item>
+        <item>600</item>
+    </string-array>
+
+    <string-array name="orientation_labels">
+        <item>Auto-rotate</item>
+        <item>Portrait</item>
+        <item>Landscape</item>
+    </string-array>
+    <string-array name="orientation_values">
+        <item>auto</item>
+        <item>portrait</item>
+        <item>landscape</item>
+    </string-array>
+</resources>

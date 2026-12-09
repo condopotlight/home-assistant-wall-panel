@@ -1,0 +1,14 @@
+# Android build output
+HomePanel/.gradle/
+HomePanel/build/
+HomePanel/app/build/
+HomePanel/local.properties
+HomePanel/.idea/
+*.iml
+*.apk
+*.keystore
+*.jks
+
+# OS
+Thumbs.db
+.DS_Store
