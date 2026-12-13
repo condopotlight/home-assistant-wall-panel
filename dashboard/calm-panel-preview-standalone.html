@@ -845,13 +845,24 @@ class CalmPanel extends HTMLElement {
     const want = (this._config.playlists || []).slice(0, 5).map((p) => (typeof p === 'string' ? { name: p } : p));
     if (want.length && want.every((p) => p.uri)) { this._playlists = want; return; }
     if (want.length) this._playlists = want.map((p) => Object.assign({ missing: !p.uri }, p));
-    const src = this._spotifySrc || this._spotify;
-    if (!src) return;
+    // The Spotify entity can only browse while it's active; a Sonos player can always browse the Spotify library.
+    const srcs = [this._spotifySrc, this._spotify].filter((x, i, l) => x && l.indexOf(x) === i);
+    const browse = (src, c) => this._hass.callWS(Object.assign({ type: 'media_player/browse_media', entity_id: src }, c ? { media_content_id: c.media_content_id, media_content_type: c.media_content_type } : {}));
+    const isPl = (c) => /current_user_playlists/.test(c.media_content_id || '') || /^playlists$/i.test(c.title || '');
+    let res = null;
+    for (const src of srcs) {
+      try {
+        let root = await browse(src);
+        let kid = (root.children || []).find(isPl);
+        if (!kid) {
+          const lib = (root.children || []).find((c) => /^spotify:\/\//.test(c.media_content_id || ''));
+          if (lib) { root = await browse(src, lib); kid = (root.children || []).find(isPl); }
+        }
+        if (kid) { res = await browse(src, kid); break; }
+      } catch (e) { /* try the next player */ }
+    }
+    if (!res) return;
     try {
-      const root = await this._hass.callWS({ type: 'media_player/browse_media', entity_id: src });
-      const kid = (root.children || []).find((c) => /current_user_playlists/.test(c.media_content_id || '') || /playlists/i.test(c.title || ''));
-      if (!kid) return;
-      const res = await this._hass.callWS({ type: 'media_player/browse_media', entity_id: src, media_content_id: kid.media_content_id, media_content_type: kid.media_content_type });
       const all = (res.children || []).map((c) => ({ name: c.title, uri: c.media_content_id, type: c.media_content_type, image: c.thumbnail }));
       const norm = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
       this._playlists = want.length
