@@ -58,7 +58,7 @@
  *   panel_token: "..."   Home Panel's API token, so the screen can dim at night (panel_api, night_dim)
  *   chime: true          soft chime on the tablet when the doorbell rings
  */
-const CP_VERSION = '2.4.0';
+const CP_VERSION = '2.5.0';
 
 const CP_DEFAULTS = {
   weather: 'weather.toronto_forecast',
@@ -1057,6 +1057,15 @@ class CalmPanel extends HTMLElement {
   // starts the 3-second countdown that turns the backyard lights off.
   _open(which, auto) {
     if (!auto && this._screen === 'kobe' && which !== 'kobe' && this._level('kobe').on) this._kobeOffStart();
+    // Opening Kobe's screen (tap, pinch, long-press or the name) always turns his backyard lights on
+    if (which === 'kobe' && this._screen !== 'kobe') {
+      if (this._kobeOffAt) this._kobeOffCancel();
+      if (!this._shown('kobe').on) {
+        const ids = this._groupList('kobe');
+        if (ids.length) this._call('homeassistant', 'turn_on', { entity_id: ids });
+        this._want('kobe', { on: true, bri: 100 });
+      }
+    }
     this._popClose();
     if (which !== this._screen) this._camBig = null;
     this._screen = which;
