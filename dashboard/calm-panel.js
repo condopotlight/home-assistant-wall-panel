@@ -713,20 +713,45 @@ class CalmPanel extends HTMLElement {
 
   _paintCircle(k, lv) {
     const el = this.$(`.circle[data-c="${k}"]`);
-    const level = lv.on ? (k === 'kobe' ? 100 : lv.bri) : 0;
+    const left = k === 'kobe' && this._kobeOffAt ? Math.max(0, this._kobeOffAt - Date.now()) : null;
+    const level = left != null ? left / 30 : lv.on ? (k === 'kobe' ? 100 : lv.bri) : 0;
     el.querySelector('.lvl').style.height = level + '%';
     el.classList.toggle('on', lv.on);
     el.classList.toggle('full', level >= 100);
     el.classList.toggle('unavail', lv.ok === false);
     el.style.boxShadow = lv.on ? `0 0 ${Math.round(10 + level * 0.4)}px rgba(43,214,129,${(0.12 + level * 0.0025).toFixed(2)})` : 'none';
-    el.querySelector('.pct').textContent = lv.on ? (k === 'kobe' ? this._kobeFor() : lv.bri + '%') : 'Off';
+    el.querySelector('.pct').textContent = left != null ? `Off in ${Math.max(1, Math.ceil(left / 1000))}` : lv.on ? (k === 'kobe' ? this._kobeFor() : lv.bri + '%') : 'Off';
     const name = { acc: 'Accent lights', big: 'Big lights', kobe: 'Kobe' }[k];
     el.setAttribute('aria-label', `${name}, ${lv.on ? (k === 'kobe' ? 'on' : 'on at ' + lv.bri + ' percent') : 'off'}. Tap to switch${k === 'kobe' ? '' : ', drag up or down to dim'}`);
     el.setAttribute('aria-pressed', lv.on);
   }
 
+  // Leaving Kobe's screen: the circle drains over 3 seconds, then the backyard lights go off.
+  _kobeOffStart() {
+    this._kobeOffCancel();
+    this._kobeOffAt = Date.now() + 3000;
+    const el = this.$('.circle[data-c="kobe"]');
+    el.classList.add('dragging'); // smooth, continuous drain
+    this._kobeOffT = setInterval(() => {
+      if (Date.now() >= this._kobeOffAt) {
+        this._kobeOffCancel();
+        const ids = this._groupList('kobe');
+        if (ids.length) this._call('homeassistant', 'turn_off', { entity_id: ids });
+        this._want('kobe', { on: false, bri: 0 });
+      } else this._paintCircle('kobe', this._shown('kobe'));
+    }, 100);
+    this._paintCircle('kobe', this._shown('kobe'));
+  }
+
+  _kobeOffCancel() {
+    clearInterval(this._kobeOffT);
+    this._kobeOffT = null; this._kobeOffAt = null;
+    const el = this.$('.circle[data-c="kobe"]');
+    if (el) { el.classList.remove('dragging'); this._paintCircle('kobe', this._shown('kobe')); }
+  }
+
   _kobeFor() {
-    const on = this._groupList('kobe').filter((i) => this._on(i)).map((i) => new Date(this._st(i).last_changed).getTime());
+    const on = this._groupList('kobe').filter((i) => this._on(i)).map((i) => new Date(this._st(i).last_changed || this._st(i).last_updated).getTime());
     if (!on.length) return 'Out back';
     const m = Math.floor((Date.now() - Math.min(...on)) / 60000);
     return m < 1 ? 'Out now' : m < 60 ? `Out ${m} min` : `Out ${Math.floor(m / 60)} h ${m % 60} min`;
@@ -740,6 +765,7 @@ class CalmPanel extends HTMLElement {
   _toggleGroup(k) {
     const lv = this._level(k);
     if (k === 'kobe') {
+      if (this._kobeOffAt) { this._kobeOffCancel(); return; } // a tap during the countdown keeps the lights on
       const ids = this._groupList('kobe');
       if (ids.length) this._call('homeassistant', lv.on ? 'turn_off' : 'turn_on', { entity_id: ids });
       this._want(k, { on: !lv.on, bri: 100 });
@@ -990,7 +1016,10 @@ class CalmPanel extends HTMLElement {
 
   // ------------------------------------------------------------ screens
 
-  _open(which) {
+  // auto = the card went back by itself (time-out, idle clock); only leaving Kobe's screen by hand
+  // starts the 3-second countdown that turns the backyard lights off.
+  _open(which, auto) {
+    if (!auto && this._screen === 'kobe' && which !== 'kobe' && this._level('kobe').on) this._kobeOffStart();
     this._popClose();
     if (which !== this._screen) this._camBig = null;
     this._screen = which;
@@ -1459,7 +1488,7 @@ class CalmPanel extends HTMLElement {
   _setIdle(v) {
     this._idle = v;
     this.$('.idle').classList.toggle('hidden', !v);
-    if (v) { this._popClose(); if (this._screen !== 'home') this._open('home'); }
+    if (v) { this._popClose(); if (this._screen !== 'home') this._open('home', true); }
     this._syncDim();
   }
 
@@ -1495,7 +1524,7 @@ class CalmPanel extends HTMLElement {
     if (idleS > 0 && !this._idle && !this._ringing && away > idleS * 1000) this._setIdle(true);
     const backS = +this._config.return_home_seconds;
     if (backS > 0 && away > backS * 1000 && !this._bar && !this._drag) {
-      if (this._screen !== 'home') this._open('home');
+      if (this._screen !== 'home') this._open('home', true);
       else if (this._popOpen) this._popClose();
     }
     this._syncDim();
