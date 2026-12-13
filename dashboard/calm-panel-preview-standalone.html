@@ -1127,7 +1127,7 @@ class CalmPanel extends HTMLElement {
     const rows = n === 3 ? 'repeat(2,minmax(0,1fr))' : n > 4 ? 'repeat(3,minmax(0,1fr))' : n > 2 ? 'repeat(2,minmax(0,1fr))' : '1fr';
     const body = n ? cams.map((id, i) => `<button class="cam${this._camBig === id ? ' big' : ''}" data-cam="${esc(id)}" aria-label="${esc(this._name(id))}, tap to make it bigger" style="${n === 3 && i === 0 ? 'grid-row:span 2' : ''}">${this._camImg(id)}<div class="tag"><i></i>${esc(this._name(id))}</div></button>`).join('')
       : '<div class="empty">No cameras found</div>';
-    return this._head('Kobe', 'Backyard and cameras',
+    return this._head('Kobe', `Backyard camera · Calm version ${CP_VERSION.replace(/\.0$/, '')}`,
       `<button class="pill${lv.on ? ' on' : ''}" data-act="kobe">${ICON.paw}${lv.on ? 'Backyard lights on' : 'Backyard lights off'}</button>`) + `
       <div class="cams${this._camBig ? ' zoom' : ''}" style="grid-template-columns:${n > 4 ? 'repeat(3,minmax(0,1fr))' : tpl};grid-template-rows:${rows}">${body}</div>`;
   }
