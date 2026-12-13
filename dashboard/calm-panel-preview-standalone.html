@@ -1106,7 +1106,7 @@ class CalmPanel extends HTMLElement {
   // an enlarged camera show live video.
   _camSnap(id) {
     const s = this._st(id); if (!s) return '';
-    return `<img alt="" data-snap="${esc(id)}" onerror="this.style.visibility='hidden'" onload="this.style.visibility='visible'" src="/api/camera_proxy/${esc(id)}?token=${esc(s.attributes.access_token || '')}&t=${Date.now()}">`;
+    return `<img alt="" data-snap="${esc(id)}" onerror="this.style.visibility='hidden'" onload="this.style.visibility='visible'" src="/api/camera_proxy/${esc(id)}?width=640&token=${esc(s.attributes.access_token || '')}&t=${Date.now()}">`;
   }
 
   _camsHtml() {
@@ -1395,7 +1395,7 @@ class CalmPanel extends HTMLElement {
         im._loading = true;
         n.onload = () => { im._loading = false; im.src = n.src; };
         n.onerror = () => { im._loading = false; };
-        n.src = `/api/camera_proxy/${im.dataset.snap}?token=${s.attributes.access_token || ''}&t=${Date.now()}`;
+        n.src = `/api/camera_proxy/${im.dataset.snap}?width=640&token=${s.attributes.access_token || ''}&t=${Date.now()}`;
       });
     }
     if (d.getSeconds() === 0 || this._snowShown == null) this._syncSnow();
