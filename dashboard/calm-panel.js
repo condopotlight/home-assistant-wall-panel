@@ -577,6 +577,7 @@ class CalmPanel extends HTMLElement {
       el.classList.remove('dragging');
       if (e.type === 'pointercancel') return;
       if (d.moved) this._sendGroupBri(k, d.v, true);
+      else if (k === 'kobe') this._open('kobe'); // tap, pinch or hold: all open Kobe's screen with his lights on
       else this._toggleGroup(k);
     };
     el.addEventListener('pointerup', end);
@@ -724,7 +725,7 @@ class CalmPanel extends HTMLElement {
     el.style.boxShadow = lv.on ? `0 0 ${Math.round(10 + level * 0.4)}px rgba(43,214,129,${(0.12 + level * 0.0025).toFixed(2)})` : 'none';
     el.querySelector('.pct').textContent = left != null ? `Off in ${Math.max(1, Math.ceil(left / 1000))}` : lv.on ? (k === 'kobe' ? this._kobeFor() : lv.bri + '%') : 'Off';
     const name = { acc: 'Accent lights', big: 'Big lights', kobe: 'Kobe' }[k];
-    el.setAttribute('aria-label', `${name}, ${lv.on ? (k === 'kobe' ? 'on' : 'on at ' + lv.bri + ' percent') : 'off'}. Tap to switch${k === 'kobe' ? '' : ', drag up or down to dim'}`);
+    el.setAttribute('aria-label', `${name}, ${lv.on ? (k === 'kobe' ? 'on' : 'on at ' + lv.bri + ' percent') : 'off'}. ${k === 'kobe' ? 'Tap to watch the backyard' : 'Tap to switch, drag up or down to dim'}`);
     el.setAttribute('aria-pressed', lv.on);
   }
 
@@ -777,11 +778,9 @@ class CalmPanel extends HTMLElement {
   _toggleGroup(k) {
     const lv = this._level(k);
     if (k === 'kobe') {
-      if (this._kobeOffAt) { this._kobeOffCancel(); return; } // a tap during the countdown keeps the lights on
       const ids = this._groupList('kobe');
       if (ids.length) this._call('homeassistant', lv.on ? 'turn_off' : 'turn_on', { entity_id: ids });
       this._want(k, { on: !lv.on, bri: 100 });
-      if (!lv.on && this._screen === 'home') this._open('kobe'); // show the backyard camera while Kobe is out
       return;
     }
     const ids = this._groupList(k === 'acc' ? 'accent_lights' : 'big_lights').filter((i) => this._ok(i));
