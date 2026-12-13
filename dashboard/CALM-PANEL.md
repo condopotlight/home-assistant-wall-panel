@@ -64,7 +64,7 @@ Spotify Connect device or speaker group to play on).
 | Option | What it does | Default |
 |---|---|---|
 | `cameras` | Cameras on Kobe's screen | every camera |
-| `all_cameras` | Cameras on the all-cameras screen (camera button, or swipe left on home); the doorbell is shown biggest | every `*_fluent` camera |
+| `all_cameras` | Cameras on the all-cameras screen (camera button, or swipe left on the camera button); the doorbell is shown biggest | every `*_fluent` camera |
 | `playlists` | Up to 5 music tiles: `{name, uri, image}`, a plain name, or `{name, playlist}` to look a playlist up by name | your first 5 Spotify playlists |
 | `zones` | Speakers that can join the music, each with its own volume | every Sonos player |
 | `return_home_seconds` | An open screen goes back home after this long without a touch | 30 |

@@ -33,7 +33,7 @@
  *   panel_token: "..."   Home Panel's API token, so the screen can dim at night (panel_api, night_dim)
  *   chime: true          soft chime on the tablet when the doorbell rings
  */
-const CP_VERSION = '3.0.0';
+const CP_VERSION = '2.1.0';
 
 const CP_DEFAULTS = {
   weather: 'weather.toronto_forecast',
@@ -234,10 +234,10 @@ svg{display:block}
 .ring-close{position:absolute;right:40px;bottom:40px;height:80px;padding:0 36px;border-radius:40px;background:rgba(0,0,0,.65);font-size:22px;font-weight:700;display:flex;align-items:center;gap:12px}
 .ring-close svg{width:26px;height:26px}
 .ring-note{position:absolute;left:40px;bottom:52px;font-size:16px;color:#C9D6CE;background:rgba(0,0,0,.55);padding:10px 16px;border-radius:12px}
-.camsbtn{position:absolute;left:44px;top:40px;z-index:2;width:64px;height:64px;border-radius:50%;background:rgba(255,255,255,.06);border:1.5px solid rgba(255,255,255,.1);display:grid;place-items:center;color:#C9D6CE}
+.camsbtn{touch-action:none;position:absolute;left:44px;top:40px;z-index:2;width:64px;height:64px;border-radius:50%;background:rgba(255,255,255,.06);border:1.5px solid rgba(255,255,255,.1);display:grid;place-items:center;color:#C9D6CE}
 .camsbtn svg{width:30px;height:30px}
 .allcams{flex:1;min-height:0;display:grid;gap:14px;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr))}
-.allcams .cam.bell{grid-column:span 2;grid-row:span 2}
+.allcams .cam.bell{grid-column:span 3;grid-row:span 2}
 .allcams.zoom .cam:not(.big){display:none}
 .zvols{display:grid;gap:14px}
 .zv{border-radius:22px;border:1.5px solid rgba(255,255,255,.09);background:rgba(255,255,255,.045);padding:12px 14px;display:flex;flex-direction:column;gap:10px}
@@ -513,7 +513,7 @@ class CalmPanel extends HTMLElement {
       if (t.dataset.act) return this._detailAction(t);
     });
     this._wireSwipe(this.$('.spot'));
-    this._wireHomeSwipe(this.$('[data-screen="home"]'));
+    this._wireCamSwipe(this.$('.camsbtn'));
     this._wirePinchBack(this.$('.detail'));
     this._wireBars(r);
   }
@@ -624,20 +624,18 @@ class CalmPanel extends HTMLElement {
     el.addEventListener('click', (e) => { if (this._swiped) { e.stopPropagation(); e.preventDefault(); } }, true);
   }
 
-  // Swipe left on an empty part of the home screen to see all the cameras.
-  _wireHomeSwipe(el) {
+  // Swipe left on the camera button (or tap it) to see all the cameras.
+  _wireCamSwipe(el) {
     let sx = null, sy = null;
-    el.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('.spot,.circle,.hbar,.pop,.vol')) { sx = null; return; }
-      sx = e.clientX; sy = e.clientY;
-    });
+    el.addEventListener('pointerdown', (e) => { sx = e.clientX; sy = e.clientY; el.setPointerCapture && el.setPointerCapture(e.pointerId); });
     el.addEventListener('pointerup', (e) => {
       if (sx == null) return;
       const dx = (e.clientX - sx) / (this._scale || 1), dy = (e.clientY - sy) / (this._scale || 1);
       sx = null;
-      if (dx < -90 && Math.abs(dx) > Math.abs(dy) * 1.5) this._open('cams');
+      if (dx < -30 && Math.abs(dx) > Math.abs(dy)) { this._swallowCam = true; setTimeout(() => { this._swallowCam = false; }, 350); this._open('cams'); }
     });
     el.addEventListener('pointercancel', () => { sx = null; });
+    el.addEventListener('click', (e) => { if (this._swallowCam) { e.stopPropagation(); e.preventDefault(); } }, true);
   }
 
   // Horizontal (.hbar) and vertical (.vbar) drag sliders, by event delegation.
@@ -1091,7 +1089,7 @@ class CalmPanel extends HTMLElement {
     const body = cams.length ? cams.map((id) => {
       const bell = id === this._bellCam;
       const live = bell || this._camBig === id;
-      return `<button class="cam${bell ? ' bell' : ''}${this._camBig === id ? ' big' : ''}" data-cam="${esc(id)}" aria-label="${esc(this._name(id))}, tap to make it bigger">${live ? this._camImg(id) : this._camSnap(id)}<div class="tag"><i></i>${esc(bell ? 'Doorbell' : this._name(id).replace(/ fluent$/i, ''))}</div></button>`;
+      return `<button class="cam${bell ? ' bell' : ''}${this._camBig === id ? ' big' : ''}" data-cam="${esc(id)}" aria-label="${esc(this._name(id))}, tap to make it bigger">${live ? this._camImg(id) : this._camSnap(id)}<div class="tag"><i></i>${esc(bell ? 'Doorbell · Live' : this._name(id).replace(/ fluent$/i, ''))}</div></button>`;
     }).join('') : '<div class="empty" style="grid-column:1/-1;grid-row:1/-1">No cameras found</div>';
     return this._head('Cameras', 'Tap one to make it bigger') + `<div class="cams allcams${this._camBig ? ' zoom' : ''}">${body}</div>`;
   }
