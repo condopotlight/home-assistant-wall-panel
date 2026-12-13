@@ -58,7 +58,7 @@
  *   panel_token: "..."   Home Panel's API token, so the screen can dim at night (panel_api, night_dim)
  *   chime: true          soft chime on the tablet when the doorbell rings
  */
-const CP_VERSION = '2.5.0';
+const CP_VERSION = '2.6.0';
 
 const CP_DEFAULTS = {
   weather: 'weather.toronto_forecast',
@@ -346,7 +346,7 @@ class CalmPanel extends HTMLElement {
   // ------------------------------------------------------------ helpers
 
   _st(id) { return id ? this._hass.states[id] : undefined; }
-  _on(id) { const s = this._st(id); return !!s && s.state === 'on'; }
+  _on(id) { const w = this._wantOf(id); if (w) return w.on; const s = this._st(id); return !!s && s.state === 'on'; }
   _ok(id) { const s = this._st(id); return !!s && s.state !== 'unavailable'; }
   _name(id) {
     const s = this._st(id);
@@ -355,9 +355,32 @@ class CalmPanel extends HTMLElement {
     n = n.replace(/^(.+?) \1 /i, '$1 ');
     return n.charAt(0).toUpperCase() + n.slice(1);
   }
-  _bri(id) { const s = this._st(id); if (!s || s.state !== 'on') return 0; const b = s.attributes.brightness; return b == null ? 100 : Math.max(1, Math.round(b / 2.55)); }
+  _rawBri(s) { if (!s || s.state !== 'on') return 0; const b = s.attributes.brightness; return b == null ? 100 : Math.max(1, Math.round(b / 2.55)); }
+  _bri(id) { const w = this._wantOf(id); if (w) return w.on ? (w.bri != null ? w.bri : this._rawBri(this._st(id)) || 100) : 0; return this._rawBri(this._st(id)); }
+
+  // Some lights (Lutron through its bridge, cloud lamps) take a few seconds to report a change. Until a light
+  // reports what was asked, or 10 seconds pass, every tile and circle shows the asked-for state.
+  _wantOf(id) {
+    const w = this._wantIds && this._wantIds[id];
+    if (!w) return null;
+    const s = this._st(id), real = !!s && s.state === 'on';
+    const reached = real === w.on && (!w.on || w.bri == null || Math.abs(this._rawBri(s) - w.bri) <= 3);
+    if (reached || Date.now() > w.until) { delete this._wantIds[id]; return null; }
+    return w;
+  }
+  _wantLight(service, data) {
+    if (!data || !data.entity_id) return;
+    this._wantIds = this._wantIds || {};
+    [].concat(data.entity_id).forEach((id) => {
+      if (!id.startsWith('light.')) return;
+      const on = service === 'turn_on' ? true : service === 'turn_off' ? false : service === 'toggle' ? !this._on(id) : null;
+      if (on == null) return;
+      this._wantIds[id] = { on, bri: on && data.brightness_pct != null ? +data.brightness_pct : null, until: Date.now() + 10000 };
+    });
+  }
   _colorable(id) { const s = this._st(id); const m = (s && s.attributes.supported_color_modes) || []; return m.some((x) => COLOR_MODES.includes(x)); }
   _call(domain, service, data) {
+    if (domain === 'light') this._wantLight(service, data);
     return this._hass.callService(domain, service, data).catch((e) => this._toast((e && e.message) || 'That didn’t work'));
   }
   _toast(msg) {
@@ -1106,7 +1129,7 @@ class CalmPanel extends HTMLElement {
     else if (w === 'kobe') ids = (this._config.kobe || []).concat(this._cameras || []);
     else if (w === 'spot') ids = [this._spotify].concat((this._zones || []).map((z) => z.entity));
     else if (w === 'cams') ids = this._allCams || [];
-    return w + ids.map((i) => { const s = h.states[i]; return s ? s.last_updated + (w === 'kobe' && i.startsWith('camera.') ? s.attributes.access_token : '') : 'x'; }).join('|');
+    return w + ids.map((i) => { const s = h.states[i], wa = this._wantOf(i); return (wa ? (wa.on ? 'W1' : 'W0') : '') + (s ? s.last_updated + (w === 'kobe' && i.startsWith('camera.') ? s.attributes.access_token : '') : 'x'); }).join('|');
   }
 
   _lightTile(id, opts) {
