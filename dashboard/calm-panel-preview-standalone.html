@@ -58,7 +58,7 @@
  *   panel_token: "..."   Home Panel's API token, so the screen can dim at night (panel_api, night_dim)
  *   chime: true          soft chime on the tablet when the doorbell rings
  */
-const CP_VERSION = '2.1.0';
+const CP_VERSION = '2.2.0';
 
 const CP_DEFAULTS = {
   weather: 'weather.toronto_forecast',
@@ -93,6 +93,7 @@ const CP_DEFAULTS = {
   panel_token: '',
   night_dim: 3,            // screen brightness % while the idle clock shows at night
   chime: true,
+  wake_sensor: null,       // a motion/presence sensor (or a list): when it turns on, the idle clock goes away
   kiosk: true,             // hide Home Assistant's top bar and sidebar on this dashboard (add ?kiosk=off to the address to get them back)
 };
 
@@ -223,7 +224,9 @@ svg{display:block}
 .ltile.on .vbar .f{background:#2BD681}
 .cams{flex:1;min-height:0;display:grid;gap:18px}
 .cam{position:relative;border-radius:22px;overflow:hidden;background:#13221b}
-.cam img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cam img,.live{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.live ha-camera-stream{display:block;width:100%;height:100%;--video-max-height:100%}
+.ring .live{position:absolute;inset:0}
 .cam .tag{position:absolute;left:14px;top:14px;display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:rgba(0,0,0,.6);font-size:15px;font-weight:700}
 .cam .tag i,.ring-tag i{width:9px;height:9px;border-radius:50%;background:#FF5A4E}
 .empty{display:grid;place-items:center;color:#9DB5A8;font-size:18px;border:1.5px dashed rgba(255,255,255,.15);border-radius:22px}
@@ -246,12 +249,12 @@ svg{display:block}
 .nowpill .pp svg{width:26px;height:26px}
 .nowpill .pp,.nowpill .rb{width:60px;height:60px}
 .bigvol{display:flex;align-items:center;justify-content:center;gap:16px}
-.idle{position:absolute;inset:0;background:#000;transition:opacity .8s ease}
+.idle{position:absolute;inset:0;z-index:5;background:#000;transition:opacity .8s ease}
 .idle.hidden{opacity:0;pointer-events:none}
 .hand{position:absolute;left:640px;top:400px;transform-origin:50% 100%}
 .hand.h{width:8px;height:176px;margin-left:-4px;margin-top:-176px;background:#1FA86A;clip-path:polygon(50% 0,100% 88%,50% 100%,0 88%);filter:drop-shadow(0 0 6px rgba(31,168,106,.35))}
 .hand.m{width:5px;height:296px;margin-left:-2.5px;margin-top:-296px;background:#EDEBE4;clip-path:polygon(50% 0,100% 92%,50% 100%,0 92%);filter:drop-shadow(0 0 5px rgba(237,235,228,.25))}
-.ring{position:absolute;inset:0;background:#0b0f0d;transition:opacity .3s}
+.ring{position:absolute;inset:0;z-index:6;background:#0b0f0d;transition:opacity .3s}
 .ring.hidden{opacity:0;pointer-events:none}
 .ring img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .ring-tag{position:absolute;left:40px;top:36px;display:flex;align-items:center;gap:12px;padding:12px 20px;border-radius:999px;background:rgba(0,0,0,.6);font-size:18px;font-weight:700}
@@ -300,7 +303,7 @@ svg{display:block}
 .cam{padding:0;text-align:left}
 .cams.zoom .cam:not(.big){display:none}
 .cam.big{grid-column:1/-1;grid-row:1/-1}
-.toast{position:absolute;left:50%;top:24px;transform:translate(-50%,-20px);opacity:0;padding:12px 20px;border-radius:999px;background:#2a1212;
+.toast{z-index:7;position:absolute;left:50%;top:24px;transform:translate(-50%,-20px);opacity:0;padding:12px 20px;border-radius:999px;background:#2a1212;
   border:1px solid rgba(255,120,120,.4);color:#ffd6d6;font-size:15px;transition:all .3s;pointer-events:none}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 `;
@@ -438,7 +441,7 @@ class CalmPanel extends HTMLElement {
 <div class="screen hidden" data-screen="detail"><div class="detail"></div></div>
 <div class="idle hidden" aria-hidden="true"><div class="hand h"></div><div class="hand m"></div></div>
 <div class="ring hidden" role="dialog" aria-label="Doorbell">
-  <img alt="" onerror="this.style.visibility='hidden'" onload="this.style.visibility='visible'">
+  <div class="live" data-ringlive></div>
   <div class="ring-tag"><i></i>Someone’s at the front door</div>
   <div class="ring-note">Goes back by itself after 1 minute</div>
   <button class="ring-close">${ICON.close}Close</button>
@@ -1003,6 +1006,7 @@ class CalmPanel extends HTMLElement {
     this._screen = which;
     this.$('.pile').style.opacity = which === 'home' ? '' : '0'; // keep the drift off the busy screens
     const home = this.$('[data-screen="home"]'), det = this.$('[data-screen="detail"]');
+    if (which === 'home') this.$('.detail').innerHTML = ''; // stops any camera video
     home.classList.toggle('hidden', which !== 'home');
     det.classList.toggle('hidden', which === 'home');
     if (which !== 'home') this._renderDetail();
@@ -1022,6 +1026,7 @@ class CalmPanel extends HTMLElement {
     else if (w === 'kobe') el.innerHTML = this._kobeHtml();
     else if (w === 'spot') el.innerHTML = this._spotHtml();
     else if (w === 'cams') el.innerHTML = this._camsHtml();
+    this._mountLives(el);
     this._detailKey = this._detailSig();
   }
 
@@ -1097,9 +1102,35 @@ class CalmPanel extends HTMLElement {
       ${ids.length ? `<div class="areas">${body}</div>` : '<div class="empty" style="flex:1">No lights found</div>'}`;
   }
 
+  // Live video goes in a placeholder that _mountLive fills after the screen is drawn.
   _camImg(id) {
-    const s = this._st(id); if (!s) return '';
-    return `<img alt="" onerror="this.style.visibility='hidden'" src="/api/camera_proxy_stream/${esc(id)}?token=${esc(s.attributes.access_token || '')}">`;
+    return this._st(id) ? `<div class="live" data-live="${esc(id)}"></div>` : '';
+  }
+
+  // Home Assistant's own camera player uses WebRTC, which starts in a fraction of a second.
+  // Without it (older HA, or the preview) fall back to the slower MJPEG stream.
+  _loadPlayer() {
+    if (customElements.get('ha-camera-stream') || this._playerReq || !window.loadCardHelpers) return;
+    const any = Object.keys(this._hass.states).find((i) => i.startsWith('camera.'));
+    if (!any) return;
+    this._playerReq = window.loadCardHelpers().then((h) => h.createCardElement({ type: 'picture-entity', entity: any, camera_view: 'live' })).catch(() => {});
+  }
+
+  _mountLive(box, id) {
+    const s = this._st(id);
+    box.innerHTML = '';
+    if (!s) return;
+    if (customElements.get('ha-camera-stream')) {
+      const el = document.createElement('ha-camera-stream');
+      el.hass = this._hass; el.stateObj = s; el.muted = true; el.controls = false; el.fitMode = 'cover';
+      box.appendChild(el);
+    } else {
+      box.innerHTML = `<img alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" onerror="this.style.visibility='hidden'" src="/api/camera_proxy_stream/${esc(id)}?token=${esc(s.attributes.access_token || '')}">`;
+    }
+  }
+
+  _mountLives(root) {
+    root.querySelectorAll('[data-live]').forEach((b) => this._mountLive(b, b.dataset.live));
   }
 
   // Small tiles show a picture that refreshes every few seconds (lighter for the tablet); the doorbell and
@@ -1355,12 +1386,11 @@ class CalmPanel extends HTMLElement {
     if (v) {
       this._setIdle(false);
       this._chime();
-      const img = r.querySelector('img');
-      const src = this._bellCam && this._st(this._bellCam) ? `/api/camera_proxy_stream/${this._bellCam}?token=${this._st(this._bellCam).attributes.access_token || ''}` : '';
-      if (img.getAttribute('src') !== src) { if (src) img.setAttribute('src', src); else img.removeAttribute('src'); }
+      const box = r.querySelector('[data-ringlive]');
+      if (this._bellCam && !box.firstChild) this._mountLive(box, this._bellCam);
       this._ringT = setTimeout(() => this._ring(false), 60000);
     } else {
-      r.querySelector('img').removeAttribute('src'); // stop streaming
+      r.querySelector('[data-ringlive]').innerHTML = ''; // stop streaming
     }
     r.classList.toggle('hidden', !v);
   }
@@ -1510,6 +1540,13 @@ class CalmPanel extends HTMLElement {
 
     // Detail screen
     if (this._screen !== 'home' && !hold && this._detailSig() !== this._detailKey) this._renderDetail();
+
+    // Walk-up wake: a motion or presence sensor near the tablet ends the idle clock
+    const ws = [].concat(this._config.wake_sensor || []);
+    const seen = ws.some((i) => this._on(i));
+    if (seen && !this._seenWas && this._idle) { this._lastTouch = Date.now(); this._setIdle(false); }
+    this._seenWas = seen;
+    this._loadPlayer();
 
     // Doorbell
     const bell = this._st(this._bellSensor);

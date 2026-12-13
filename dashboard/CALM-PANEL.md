@@ -71,5 +71,6 @@ Spotify Connect device or speaker group to play on).
 | `night_start`, `night_end`, `night_level` | At night, tapping a circle turns lights on at this level | 22, 6, 30 |
 | `panel_api`, `panel_token`, `night_dim` | Dims the tablet screen through the Home Panel app while the idle clock shows at night | `http://127.0.0.1:2323`, none, 3 |
 | `chime` | Plays a ding-dong on the tablet when the doorbell rings | true |
+| `wake_sensor` | A motion or presence sensor (or a list); when it turns on, the idle clock goes away | none |
 | `snow` | `auto` = December and January only; `true`/`false` to force | auto |
 | `kiosk` | Hides Home Assistant's top bar and sidebar on this dashboard. Add `?kiosk=off` to the address to get them back | true |
