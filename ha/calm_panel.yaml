@@ -1,0 +1,52 @@
+# Calm Panel updater: a Home Assistant package.
+# Adds the script "Update Calm Panel". Running it downloads the newest calm-panel.js
+# from GitHub into /config/www, then reloads the living room tablet.
+#
+# Setup, once:
+#   1. Save this file as /config/packages/calm_panel.yaml
+#   2. In /config/configuration.yaml add these two lines (if you already have a
+#      "homeassistant:" line, put only the second line under it):
+#        homeassistant:
+#          packages: !include_dir_named packages
+#   3. Fill in TABLET_IP and TABLET_TOKEN below (Home Panel's settings: tap the
+#      top-left corner 5 times). Leave them if you don't want the tablet to reload itself.
+#   4. Developer tools → YAML → Check configuration, then Restart.
+
+shell_command:
+  # Downloads to a temporary file first, so a failed download never breaks the dashboard.
+  update_calm_panel: >-
+    mkdir -p /config/www &&
+    curl -fsSL "https://raw.githubusercontent.com/condopotlight/home-assistant-wall-panel/claude/project-thread-2jsrtz/dashboard/calm-panel.js?t=$(date +%s)" -o /config/www/calm-panel.js.new &&
+    curl -fsSL "https://raw.githubusercontent.com/condopotlight/home-assistant-wall-panel/claude/project-thread-2jsrtz/dashboard/calm-panel-loader.js?t=$(date +%s)" -o /config/www/calm-panel-loader.js.new &&
+    mv /config/www/calm-panel.js.new /config/www/calm-panel.js &&
+    mv /config/www/calm-panel-loader.js.new /config/www/calm-panel-loader.js
+
+rest_command:
+  living_room_panel_reload:
+    url: "http://TABLET_IP:2323/api/reload"
+    method: post
+    headers:
+      Authorization: "Bearer TABLET_TOKEN"
+    timeout: 5
+
+script:
+  update_calm_panel:
+    alias: Update Calm Panel
+    icon: mdi:cloud-download-outline
+    mode: single
+    sequence:
+      - action: shell_command.update_calm_panel
+        response_variable: result
+      - if: "{{ result.returncode == 0 }}"
+        then:
+          - action: rest_command.living_room_panel_reload
+            continue_on_error: true
+          - action: persistent_notification.create
+            data:
+              title: Calm Panel updated
+              message: "The newest version is in place. If the tablet didn't reload by itself, pull down on it or restart Home Panel."
+        else:
+          - action: persistent_notification.create
+            data:
+              title: Calm Panel update failed
+              message: "Download didn't work, so the old version is still running. Details: {{ result.stderr }}"

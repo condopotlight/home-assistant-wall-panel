@@ -7,9 +7,10 @@ entities; the small buttons bottom-left ring the doorbell, show the idle clock a
 
 ## Put it in Home Assistant
 
-1. Copy `calm-panel.js` to `/config/www/calm-panel.js` (File editor or Samba add-on).
-2. **Settings → Dashboards → ⋮ → Resources → Add resource:** `/local/calm-panel.js`, type
-   *JavaScript module*. (After later updates, bump it to `/local/calm-panel.js?v=2` or hard-refresh.)
+1. Copy `calm-panel.js` and `calm-panel-loader.js` to `/config/www/` (File editor or Samba add-on).
+2. **Settings → Dashboards → ⋮ → Resources → Add resource:** `/local/calm-panel-loader.js`, type
+   *JavaScript module*. The loader always pulls the newest `calm-panel.js`, so you never edit
+   Resources again. (Turn on Advanced mode in your profile if Resources isn't there.)
 3. Make a test view so the festive dashboard stays as it is: open the `wall-panel` dashboard →
    ✏️ → **+ Add view** → *View type: Panel (single card)*, URL `calm`. Add a **Manual** card:
 
@@ -43,6 +44,13 @@ idle_seconds: 90                 # 0 = never show the idle clock
 A shortcut can also play a Spotify URI directly instead of a script:
 `{ name: Ambience, uri: "spotify:playlist:XXXX", source: "Whole house" }` (`source` is the
 Spotify Connect device or speaker group to play on).
+
+## Updating from GitHub with one tap
+
+`ha/calm_panel.yaml` is a Home Assistant package that adds a script, **Update Calm Panel**. It
+downloads the newest `calm-panel.js` from this repo's `claude/project-thread-2jsrtz` branch (where
+every change lands first) and reloads the tablet. Setup steps are at the top of the file. After that,
+run the script from Settings → Automations & scenes → Scripts, or add it to any dashboard as a button.
 
 ## How it behaves
 
