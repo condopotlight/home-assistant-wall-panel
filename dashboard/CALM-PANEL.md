@@ -73,4 +73,5 @@ Spotify Connect device or speaker group to play on).
 | `chime` | Plays a ding-dong on the tablet when the doorbell rings | true |
 | `wake_sensor` | A motion or presence sensor (or a list); when it turns on, the idle clock goes away | none |
 | `snow` | `auto` = December and January only; `true`/`false` to force | auto |
+| `room_of` | Moves a light into another room on the Big lights screen, e.g. the stairs into the foyer | none |
 | `kiosk` | Hides Home Assistant's top bar and sidebar on this dashboard. Add `?kiosk=off` to the address to get them back | true |

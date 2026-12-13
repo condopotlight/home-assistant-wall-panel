@@ -33,7 +33,7 @@
  *   panel_token: "..."   Home Panel's API token, so the screen can dim at night (panel_api, night_dim)
  *   chime: true          soft chime on the tablet when the doorbell rings
  */
-const CP_VERSION = '2.3.0';
+const CP_VERSION = '2.4.0';
 
 const CP_DEFAULTS = {
   weather: 'weather.toronto_forecast',
@@ -68,6 +68,7 @@ const CP_DEFAULTS = {
   panel_token: '',
   night_dim: 3,            // screen brightness % while the idle clock shows at night
   chime: true,
+  room_of: null,           // move a light to another room on the Big lights screen, e.g. { light.stairs: Front Foyer }
   wake_sensor: null,       // a motion/presence sensor (or a list): when it turns on, the idle clock goes away
   kiosk: true,             // hide Home Assistant's top bar and sidebar on this dashboard (add ?kiosk=off to the address to get them back)
 };
@@ -274,6 +275,12 @@ svg{display:block}
 .zrow{display:flex;gap:10px;flex-wrap:wrap}
 .zbtn{height:56px;padding:0 20px;border-radius:28px;border:1.5px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);font-size:16px;font-weight:700}
 .zbtn.on{border-color:#2BD681;background:#0E7C4A}
+.rooms{flex:1;min-height:0;display:grid;gap:16px;grid-auto-rows:minmax(0,1fr)}
+.rtile{flex-direction:column;padding:0;overflow:hidden}
+.rtile .rbody{flex:1;min-height:0;display:flex;gap:12px;padding:12px}
+.rtile .lname{font-size:24px}
+.rmore{flex:none;height:56px;border-top:1.5px solid rgba(255,255,255,.08);font-size:16px;font-weight:700;color:#C9D6CE;text-align:left;padding:0 22px}
+.rtile.on .rmore{border-top-color:rgba(255,255,255,.18);color:#fff}
 .areas{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);grid-auto-flow:dense;gap:14px}
 .area{display:flex;flex-direction:column;gap:8px;min-height:0}
 .area .h2{margin:0}
@@ -514,7 +521,7 @@ class CalmPanel extends HTMLElement {
       if (t.dataset.vstep) return this._volStep(+t.dataset.vstep);
       if (t.dataset.zstep) return this._zoneStep(t.dataset.zid, +t.dataset.zstep);
       if (t.dataset.skip) return this._skip(+t.dataset.skip);
-      if (t.classList.contains('backb')) return this._open('home');
+      if (t.classList.contains('backb')) return this._open(this._screen === 'room' ? 'big' : 'home');
       if (t.classList.contains('ring-close')) return this._ring(false);
       if (t.dataset.act) return this._detailAction(t);
     });
@@ -667,6 +674,11 @@ class CalmPanel extends HTMLElement {
     this._paintBar(bar, v);
     const key = bar.dataset.hbar || bar.dataset.vbar;
     if (key === 'vol') { this._volTouch(); this._throttle('vol', final, () => this._call('media_player', 'volume_set', { entity_id: this._spotify, volume_level: v / 100 })); }
+    else if (key.startsWith('room:')) {
+      const g = this._rooms().find((x) => x.name === key.slice(5));
+      if (g) this._throttle(key, final, () => this._setBri(g.ids.filter((i) => this._ok(i)), v));
+      const tile = bar.closest('.ltile'); if (tile) { tile.classList.toggle('on', v > 0); tile.querySelector('.lsub').textContent = v > 0 ? v + '%' : 'Off'; }
+    }
     else if (key.startsWith('zvol:')) { const id = key.slice(5); this._volTouch(); this._throttle(key, final, () => this._call('media_player', 'volume_set', { entity_id: id, volume_level: v / 100 })); const pc = bar.closest('.zv'); if (pc) pc.querySelector('.zpct').textContent = v + '%'; }
     else if (key.startsWith('grp:')) { const k = key.slice(4); this._want(k, { on: v > 0, bri: v }); this._sendGroupBri(k, v, final); }
     else this._throttle(key, final, () => this._setBri([key], v));
@@ -1001,6 +1013,7 @@ class CalmPanel extends HTMLElement {
     const w = this._screen;
     if (w === 'acc') el.innerHTML = this._accHtml();
     else if (w === 'big') el.innerHTML = this._bigHtml();
+    else if (w === 'room') el.innerHTML = this._roomHtml();
     else if (w === 'kobe') el.innerHTML = this._kobeHtml();
     else if (w === 'spot') el.innerHTML = this._spotHtml();
     else if (w === 'cams') el.innerHTML = this._camsHtml();
@@ -1014,6 +1027,7 @@ class CalmPanel extends HTMLElement {
     let ids = [];
     if (w === 'acc') ids = this._config.accent_lights || [];
     else if (w === 'big') ids = this._config.big_lights || [];
+    else if (w === 'room') ids = ((this._rooms().find((x) => x.name === this._room) || {}).ids) || [];
     else if (w === 'kobe') ids = (this._config.kobe || []).concat(this._cameras || []);
     else if (w === 'spot') ids = [this._spotify].concat((this._zones || []).map((z) => z.entity));
     else if (w === 'cams') ids = this._allCams || [];
@@ -1035,6 +1049,8 @@ class CalmPanel extends HTMLElement {
   _tileName(id, area) {
     const n = this._name(id);
     if (!area || area === 'Other') return n;
+    const own = this._areaOf(id);
+    if (own !== area && own !== 'Other') return own; // a light moved into this room goes by its own room's name
     const rest = n.replace(new RegExp('^' + area.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s+', 'i'), '');
     return rest ? rest.charAt(0).toUpperCase() + rest.slice(1) : n;
   }
@@ -1061,23 +1077,61 @@ class CalmPanel extends HTMLElement {
     return (a && h.areas && h.areas[a] && h.areas[a].name) || 'Other';
   }
 
-  _bigHtml() {
-    const ids = this._groupList('big_lights');
-    const groups = [];
-    ids.forEach((id) => {
-      const n = this._areaOf(id);
-      let g = groups.find((x) => x.name === n);
-      if (!g) groups.push(g = { name: n, ids: [] });
+  // Big lights by room. room_of moves a light into another room (the stairs belong to the foyer).
+  _rooms() {
+    const map = this._config.room_of || {};
+    const rooms = [];
+    this._groupList('big_lights').forEach((id) => {
+      const n = map[id] || this._areaOf(id);
+      let g = rooms.find((x) => x.name === n);
+      if (!g) rooms.push(g = { name: n, ids: [] });
       g.ids.push(id);
     });
-    const body = groups.map((g) => {
-      const n = Math.min(g.ids.length, 4);
-      return `<div class="area" style="grid-column:span ${n}"><h2 class="h2">${esc(g.name)}</h2>
-        <div class="row" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${g.ids.map((id) => this._lightTile(id, { area: g.name })).join('')}</div></div>`;
-    }).join('');
-    return this._head('Big lights', 'Every main light, room by room',
+    return rooms;
+  }
+
+  _roomTile(g) {
+    const ok = g.ids.filter((i) => this._ok(i));
+    const on = ok.filter((i) => this._on(i));
+    const bri = on.length ? Math.round(on.reduce((a, i) => a + this._bri(i), 0) / on.length) : 0;
+    const sub = !ok.length ? 'Offline' : !on.length ? 'Off' : g.ids.length > 1 ? `${on.length} of ${g.ids.length} on · ${bri}%` : bri + '%';
+    return `<div class="ltile rtile${on.length ? ' on' : ''}${ok.length ? '' : ' unavail'}">
+      <div class="rbody"><button class="ltog col" data-act="room" data-room="${esc(g.name)}" aria-pressed="${on.length > 0}">${ICON.bulb}
+        <span style="min-width:0"><span class="lname">${esc(g.name)}</span><span class="lsub">${sub}</span></span></button>
+      <div class="vbar" data-vbar="room:${esc(g.name)}" role="slider" aria-label="${esc(g.name)} brightness" aria-valuenow="${bri}"><div class="f" style="height:${bri}%"></div></div></div>
+      ${g.ids.length > 1 ? `<button class="rmore" data-act="roomopen" data-room="${esc(g.name)}">See the ${g.ids.length} lights</button>` : ''}
+    </div>`;
+  }
+
+  _roomHtml() {
+    const g = this._rooms().find((x) => x.name === this._room);
+    if (!g) return this._bigHtml();
+    const n = g.ids.length, cols = n <= 3 ? n : n === 4 ? 2 : 3;
+    return this._head(g.name, `${n} lights`,
+      `<button class="pill on" data-act="roomset" data-v="on">All on</button><button class="pill" data-act="roomset" data-v="off">All off</button>`) + `
+      <div class="grid" style="grid-template-columns:repeat(${cols},minmax(0,1fr));grid-auto-rows:minmax(0,1fr)">${g.ids.map((id) => this._lightTile(id, { area: g.name })).join('')}</div>`;
+  }
+
+  _roomToggle(name, force) {
+    const g = this._rooms().find((x) => x.name === name); if (!g) return;
+    const ids = g.ids.filter((i) => this._ok(i)); if (!ids.length) return;
+    const turnOn = force ? force === 'on' : !ids.some((i) => this._on(i));
+    this._holdUntil = Date.now() + 4000;
+    if (!turnOn) this._call('light', 'turn_off', { entity_id: ids });
+    else if (this._isNight()) this._call('light', 'turn_on', { entity_id: ids, brightness_pct: +this._config.night_level });
+    else this._turnOnRemembered(ids);
+    return turnOn;
+  }
+
+  _bigHtml() {
+    const rooms = this._rooms(), n = rooms.length;
+    // 3 or fewer in a row; 4 as 2 x 2; 5 as 3 over 2; 6 as 3 x 2; more in rows of 4
+    const cols = n <= 3 ? n * 2 : n === 4 ? 4 : n <= 6 ? 6 : 8;
+    const span = (i) => (n <= 3 ? 2 : n === 4 ? 2 : n === 5 ? (i < 3 ? 2 : 3) : n === 6 ? 2 : 2);
+    const body = rooms.map((g, i) => `<div style="display:flex;min-height:0;grid-column:span ${span(i)}">${this._roomTile(g).replace('class="ltile', 'style="flex:1" class="ltile')}</div>`).join('');
+    return this._head('Big lights', 'Room by room',
       `<button class="pill on" data-act="all" data-v="on">All on</button><button class="pill" data-act="all" data-v="off">All off</button>`) + `
-      ${ids.length ? `<div class="areas">${body}</div>` : '<div class="empty" style="flex:1">No lights found</div>'}`;
+      ${n ? `<div class="rooms" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${body}</div>` : '<div class="empty" style="flex:1">No lights found</div>'}`;
   }
 
   // Live video goes in a placeholder that _mountLive fills after the screen is drawn.
@@ -1230,7 +1284,13 @@ class CalmPanel extends HTMLElement {
       this._holdUntil = Date.now() + 4000;
       if (id.startsWith('light.') && !this._on(id)) this._turnOnRemembered([id]);
       else this._call(id.split('.')[0] === 'light' ? 'light' : 'homeassistant', 'toggle', { entity_id: id });
-    } else if (a === 'mood') this._applyMood(+t.dataset.i);
+    } else if (a === 'room') {
+      const on = this._roomToggle(t.dataset.room);
+      const tile = t.closest('.ltile');
+      if (tile && on != null) { tile.classList.toggle('on', on); t.querySelector('.lsub').textContent = on ? 'Turning on…' : 'Off'; }
+    } else if (a === 'roomopen') { this._room = t.dataset.room; this._open('room'); }
+    else if (a === 'roomset') this._roomToggle(this._room, t.dataset.v);
+    else if (a === 'mood') this._applyMood(+t.dataset.i);
     else if (a === 'grp') this._toggleGroup(t.dataset.k);
     else if (a === 'kobe') this._toggleGroup('kobe');
     else if (a === 'all') {

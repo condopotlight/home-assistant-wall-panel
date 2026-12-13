@@ -65,7 +65,7 @@ const states = Object.fromEntries([
 const songs = ['Song title', 'Next song', 'Another song', 'One more song'];
 let track = 0;
 const panel = document.getElementById('panel');
-panel.setConfig({ idle_seconds: 120, cameras: ['camera.deck', 'camera.front_door'], playlists: ['Dinner', 'Focus', 'Morning', 'Sunday', 'Not a real one'], panel_api: '' });
+panel.setConfig({ idle_seconds: 120, cameras: ['camera.deck', 'camera.front_door'], playlists: ['Dinner', 'Focus', 'Morning', 'Sunday', 'Not a real one'], panel_api: '', room_of: { 'light.stairs_stairs_main_lights': 'Front Foyer' } });
 function push() { panel.hass = Object.assign({}, hass, { states: Object.assign({}, states) }); }
 function set(id, patch, attrs) {
   const s = states[id]; if (!s) return;
