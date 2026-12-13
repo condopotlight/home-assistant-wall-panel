@@ -2,7 +2,7 @@
 
 ## Try it without Home Assistant
 
-Open `calm-panel-preview.html` in Chrome (same folder as `calm-panel.js`). It uses made-up
+Open `calm-panel-preview-standalone.html` in Chrome (one file, nothing else needed), or `calm-panel-preview.html` from the same folder as `calm-panel.js`. It uses made-up
 entities; the small buttons bottom-left ring the doorbell, show the idle clock and flip heating.
 
 ## Put it in Home Assistant

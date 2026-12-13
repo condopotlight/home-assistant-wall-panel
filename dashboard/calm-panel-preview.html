@@ -24,6 +24,10 @@
 </div>
 <script src="./calm-panel.js"></script>
 <script>
+if (!customElements.get('calm-panel')) {
+  document.body.innerHTML = '<p style="color:#cfe;font:18px system-ui;padding:40px">calm-panel.js didn’t load. Keep this page in the same folder as calm-panel.js, or open calm-panel-preview-standalone.html instead.</p>';
+  throw new Error('calm-panel.js not found next to this page');
+}
 const now = () => new Date().toISOString();
 const L = (id, name, on, bri, color) => [id, { entity_id: id, state: on ? 'on' : 'off', last_updated: now(), attributes: {
   friendly_name: name, brightness: on ? Math.round(bri * 2.55) : null,
