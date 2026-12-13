@@ -53,7 +53,7 @@
  *   idle_seconds: 90     seconds without a touch before the idle clock (0 = never)
  *   snow: true
  */
-const CP_VERSION = '1.0.0';
+const CP_VERSION = '1.2.0';
 
 const CP_DEFAULTS = {
   weather: 'weather.toronto_forecast',
@@ -578,7 +578,8 @@ class CalmPanel extends HTMLElement {
     }
     const ids = this._groupList(k === 'acc' ? 'accent_lights' : 'big_lights').filter((i) => this._ok(i));
     if (!ids.length) return this._toast('No lights found for this circle');
-    this._call('light', lv.on ? 'turn_off' : 'turn_on', { entity_id: ids });
+    if (lv.on) this._call('light', 'turn_off', { entity_id: ids });
+    else this._turnOnRemembered(ids);
     this._want(k, { on: !lv.on, bri: lv.on ? 0 : (lv.bri || 100) });
   }
 
@@ -603,6 +604,28 @@ class CalmPanel extends HTMLElement {
     this._throttle('grp:' + k, final, () => this._setBri(ids, v));
   }
 
+  // Lutron (and some others) turn on at 100% when HA has no brightness to restore, e.g. after a
+  // restart or after the light was used at the wall. So always send the level each light last had.
+  _rememberBri() {
+    if (!this._lastBri) { try { this._lastBri = JSON.parse(localStorage.getItem('calm-panel-bri') || '{}'); } catch (e) { this._lastBri = {}; } }
+    let changed = false;
+    (this._config.accent_lights || []).concat(this._config.big_lights || []).forEach((id) => {
+      const s = this._st(id);
+      if (s && s.state === 'on' && s.attributes.brightness) {
+        const v = Math.max(1, Math.round(s.attributes.brightness / 2.55));
+        if (this._lastBri[id] !== v) { this._lastBri[id] = v; changed = true; }
+      }
+    });
+    if (changed) { try { localStorage.setItem('calm-panel-bri', JSON.stringify(this._lastBri)); } catch (e) { /* private mode */ } }
+  }
+
+  _turnOnRemembered(ids) {
+    this._rememberBri();
+    const byLevel = {};
+    ids.forEach((id) => { const v = this._lastBri[id] || 80; (byLevel[v] = byLevel[v] || []).push(id); });
+    Object.keys(byLevel).forEach((v) => this._call('light', 'turn_on', { entity_id: byLevel[v], brightness_pct: +v }));
+  }
+
   _setBri(ids, v) {
     if (!ids.length) return;
     if (v <= 0) this._call('light', 'turn_off', { entity_id: ids });
@@ -620,8 +643,8 @@ class CalmPanel extends HTMLElement {
       if (m.kelvin && modes.includes('color_temp')) this._call('light', 'turn_on', { entity_id: id, color_temp_kelvin: m.kelvin });
       else this._call('light', 'turn_on', { entity_id: id, rgb_color: pool[(n++) % pool.length] });
     });
-    const plain = ids.filter((id) => !color.includes(id));
-    if (plain.length) this._call('light', 'turn_on', { entity_id: plain });
+    const plain = ids.filter((id) => !color.includes(id) && !this._on(id));
+    if (plain.length) this._turnOnRemembered(plain);
   }
 
   // ------------------------------------------------------------ music
@@ -876,13 +899,14 @@ class CalmPanel extends HTMLElement {
       const tile = t.closest('.ltile');
       if (tile) { const on = !tile.classList.contains('on'); tile.classList.toggle('on', on); t.querySelector('.lsub').textContent = on ? 'Turning on…' : 'Off'; }
       this._holdUntil = Date.now() + 4000;
-      this._call(id.split('.')[0] === 'light' ? 'light' : 'homeassistant', 'toggle', { entity_id: id });
+      if (id.startsWith('light.') && !this._on(id)) this._turnOnRemembered([id]);
+      else this._call(id.split('.')[0] === 'light' ? 'light' : 'homeassistant', 'toggle', { entity_id: id });
     } else if (a === 'mood') this._applyMood(+t.dataset.i);
     else if (a === 'grp') this._toggleGroup(t.dataset.k);
     else if (a === 'kobe') this._toggleGroup('kobe');
     else if (a === 'all') {
       const ids = this._groupList('big_lights').filter((i) => this._ok(i));
-      if (ids.length) this._call('light', t.dataset.v === 'on' ? 'turn_on' : 'turn_off', { entity_id: ids });
+      if (ids.length) { if (t.dataset.v === 'on') this._turnOnRemembered(ids); else this._call('light', 'turn_off', { entity_id: ids }); }
     } else if (a === 'pl') { const p = (this._playlists || [])[+t.dataset.i]; if (p) this._playPlaylist(p); }
   }
 
@@ -962,6 +986,7 @@ class CalmPanel extends HTMLElement {
     }
     const c = this._st(this._climate);
     const heat = this.$('#heat');
+    this._rememberBri();
     if (c) {
       this._sample();
       const cur = c.attributes.current_temperature;
