@@ -300,6 +300,8 @@ svg{display:block}
 .zrow{display:flex;gap:10px;flex-wrap:wrap}
 .zbtn{height:56px;padding:0 20px;border-radius:28px;border:1.5px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);font-size:16px;font-weight:700}
 .zbtn.on{border-color:#2BD681;background:#0E7C4A}
+.kobet{display:flex;align-items:baseline;gap:10px;font-size:40px;font-weight:600;font-variant-numeric:tabular-nums;margin-right:8px}
+.kobet span{font-size:16px;font-weight:600;color:#9DB5A8;letter-spacing:.08em;text-transform:uppercase}
 .rooms{flex:1;min-height:0;display:grid;gap:16px;grid-auto-rows:minmax(0,1fr)}
 .rtile{flex-direction:column;padding:0;overflow:hidden}
 .rtile .rbody{flex:1;min-height:0;display:flex;gap:12px;padding:12px}
@@ -751,6 +753,16 @@ class CalmPanel extends HTMLElement {
     el.setAttribute('aria-pressed', lv.on);
   }
 
+  // How long Kobe has been out, as a running clock on his screen.
+  _paintKobeTimer() {
+    const el = this.$('#kobet'); if (!el) return;
+    const on = this._groupList('kobe').filter((i) => this._on(i)).map((i) => new Date(this._st(i).last_changed || this._st(i).last_updated).getTime());
+    if (!on.length) { el.innerHTML = ''; return; }
+    const sec = Math.max(0, Math.floor((Date.now() - Math.min(...on)) / 1000));
+    const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, ss = String(sec % 60).padStart(2, '0');
+    el.innerHTML = `<span>Out for</span>${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${ss}`;
+  }
+
   // Leaving Kobe's screen: the circle drains over 3 seconds, then the backyard lights go off.
   _kobeOffStart() {
     this._kobeOffCancel();
@@ -1072,6 +1084,7 @@ class CalmPanel extends HTMLElement {
     else if (w === 'spot') el.innerHTML = this._spotHtml();
     else if (w === 'cams') el.innerHTML = this._camsHtml();
     this._mountLives(el);
+    if (w === 'kobe') this._paintKobeTimer();
     this._detailKey = this._detailSig();
   }
 
@@ -1291,7 +1304,7 @@ class CalmPanel extends HTMLElement {
     const body = n ? cams.map((id, i) => `<button class="cam${this._camBig === id ? ' big' : ''}" data-cam="${esc(id)}" aria-label="${esc(this._name(id))}, tap to make it bigger" style="${n === 3 && i === 0 ? 'grid-row:span 2' : ''}">${this._camImg(id)}<div class="tag"><i></i>${esc(this._name(id))}</div></button>`).join('')
       : '<div class="empty">No cameras found</div>';
     return this._head('Kobe', `Backyard camera · Calm version ${CP_VERSION.replace(/\.0$/, '')}`,
-      `<button class="pill${lv.on ? ' on' : ''}" data-act="kobe">${ICON.paw}${lv.on ? 'Backyard lights on' : 'Backyard lights off'}</button>`) + `
+      `<div class="kobet" id="kobet"></div><button class="pill${lv.on ? ' on' : ''}" data-act="kobe">${ICON.paw}${lv.on ? 'Backyard lights on' : 'Backyard lights off'}</button>`) + `
       <div class="cams${this._camBig ? ' zoom' : ''}" style="grid-template-columns:${n > 4 ? 'repeat(3,minmax(0,1fr))' : tpl};grid-template-rows:${rows}">${body}</div>`;
   }
 
@@ -1546,9 +1559,12 @@ class CalmPanel extends HTMLElement {
     this.$('.hand.h').style.transform = `rotate(${(h * 30 + m * 0.5).toFixed(2)}deg)`;
     const idleS = +this._config.idle_seconds;
     const away = Date.now() - this._lastTouch;
-    if (idleS > 0 && !this._idle && !this._ringing && away > idleS * 1000) this._setIdle(true);
+    // Kobe's screen stays up (camera and timer) while you watch him, until you go back yourself
+    const watching = this._screen === 'kobe';
+    if (idleS > 0 && !this._idle && !this._ringing && !watching && away > idleS * 1000) this._setIdle(true);
     const backS = +this._config.return_home_seconds;
-    if (backS > 0 && away > backS * 1000 && !this._bar && !this._drag) {
+    if (watching) this._paintKobeTimer();
+    if (backS > 0 && !watching && away > backS * 1000 && !this._bar && !this._drag) {
       if (this._screen !== 'home') this._open('home', true);
       else if (this._popOpen) this._popClose();
     }
