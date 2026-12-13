@@ -464,7 +464,7 @@ class CalmPanel extends HTMLElement {
       d.moved = true;
       el.classList.add('dragging');
       d.v = clamp(Math.round(d.start + dy / 1.8), 0, 100);
-      this._paintCircle(k, { on: d.v > 0, bri: d.v });
+      this._want(k, { on: d.v > 0, bri: d.v });
       this._sendGroupBri(k, d.v, false);
     });
     const end = (e) => {
@@ -523,7 +523,7 @@ class CalmPanel extends HTMLElement {
     this._paintBar(bar, v);
     const key = bar.dataset.hbar || bar.dataset.vbar;
     if (key === 'vol') { this._volTouch(); this._throttle('vol', final, () => this._call('media_player', 'volume_set', { entity_id: this._spotify, volume_level: v / 100 })); }
-    else if (key.startsWith('grp:')) { const k = key.slice(4); this._sendGroupBri(k, v, final); }
+    else if (key.startsWith('grp:')) { const k = key.slice(4); this._want(k, { on: v > 0, bri: v }); this._sendGroupBri(k, v, final); }
     else this._throttle(key, final, () => this._setBri([key], v));
   }
 
@@ -573,15 +573,29 @@ class CalmPanel extends HTMLElement {
     if (k === 'kobe') {
       const ids = this._groupList('kobe');
       if (ids.length) this._call('homeassistant', lv.on ? 'turn_off' : 'turn_on', { entity_id: ids });
-      this._paintCircle(k, { on: !lv.on, bri: 100 });
-      this._holdUntil = Date.now() + 1500;
+      this._want(k, { on: !lv.on, bri: 100 });
       return;
     }
     const ids = this._groupList(k === 'acc' ? 'accent_lights' : 'big_lights').filter((i) => this._ok(i));
     if (!ids.length) return this._toast('No lights found for this circle');
     this._call('light', lv.on ? 'turn_off' : 'turn_on', { entity_id: ids });
-    this._paintCircle(k, { on: !lv.on, bri: lv.on ? 0 : (lv.bri || 100) });
-    this._holdUntil = Date.now() + 1500;
+    this._want(k, { on: !lv.on, bri: lv.on ? 0 : (lv.bri || 100) });
+  }
+
+  // Show what was asked for right away and keep showing it until Home Assistant reports the
+  // lights got there (some, like cloud lamps, take a few seconds), or 10 seconds pass.
+  _want(k, lv) {
+    this._wanted = this._wanted || {};
+    this._wanted[k] = Object.assign({}, lv, { until: Date.now() + 10000 });
+    this._paintCircle(k, lv);
+  }
+
+  _shown(k) {
+    const real = this._level(k), w = this._wanted && this._wanted[k];
+    if (!w) return real;
+    const reached = real.on === w.on && (!w.on || k === 'kobe' || Math.abs(real.bri - w.bri) <= 3);
+    if (reached || Date.now() > w.until) { delete this._wanted[k]; return real; }
+    return Object.assign({}, real, { on: w.on, bri: w.bri });
   }
 
   _sendGroupBri(k, v, final) {
@@ -859,6 +873,9 @@ class CalmPanel extends HTMLElement {
     if (a === 'toggle') {
       const id = t.dataset.id;
       if (!this._ok(id)) return;
+      const tile = t.closest('.ltile');
+      if (tile) { const on = !tile.classList.contains('on'); tile.classList.toggle('on', on); t.querySelector('.lsub').textContent = on ? 'Turning on…' : 'Off'; }
+      this._holdUntil = Date.now() + 4000;
       this._call(id.split('.')[0] === 'light' ? 'light' : 'homeassistant', 'toggle', { entity_id: id });
     } else if (a === 'mood') this._applyMood(+t.dataset.i);
     else if (a === 'grp') this._toggleGroup(t.dataset.k);
@@ -959,7 +976,7 @@ class CalmPanel extends HTMLElement {
     } else heat.hidden = true;
 
     // Circles
-    if (!this._drag && !hold) ['acc', 'big', 'kobe'].forEach((k) => this._paintCircle(k, this._level(k)));
+    if (!this._drag) ['acc', 'big', 'kobe'].forEach((k) => this._paintCircle(k, this._shown(k)));
 
     // Spotify
     const s = this._sp(), a = (s && s.attributes) || {};
