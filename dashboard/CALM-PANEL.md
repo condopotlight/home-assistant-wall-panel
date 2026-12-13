@@ -58,3 +58,18 @@ Spotify Connect device or speaker group to play on).
 - **Doorbell:** when the doorbell sensor turns on, the camera fills the screen for 1 minute.
 - **Idle:** after `idle_seconds` with no touch, the screen goes black with just the two clock hands.
   The first touch only wakes it. If Home Panel's own screensaver is on, pick one or the other.
+
+## Options added in versions 2 and 3
+
+| Option | What it does | Default |
+|---|---|---|
+| `cameras` | Cameras on Kobe's screen | every camera |
+| `all_cameras` | Cameras on the all-cameras screen (camera button, or swipe left on home); the doorbell is shown biggest | every `*_fluent` camera |
+| `playlists` | Up to 5 music tiles: `{name, uri, image}`, a plain name, or `{name, playlist}` to look a playlist up by name | your first 5 Spotify playlists |
+| `zones` | Speakers that can join the music, each with its own volume | every Sonos player |
+| `return_home_seconds` | An open screen goes back home after this long without a touch | 30 |
+| `night_start`, `night_end`, `night_level` | At night, tapping a circle turns lights on at this level | 22, 6, 30 |
+| `panel_api`, `panel_token`, `night_dim` | Dims the tablet screen through the Home Panel app while the idle clock shows at night | `http://127.0.0.1:2323`, none, 3 |
+| `chime` | Plays a ding-dong on the tablet when the doorbell rings | true |
+| `snow` | `auto` = December and January only; `true`/`false` to force | auto |
+| `kiosk` | Hides Home Assistant's top bar and sidebar on this dashboard. Add `?kiosk=off` to the address to get them back | true |

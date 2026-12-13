@@ -58,7 +58,7 @@
  *   panel_token: "..."   Home Panel's API token, so the screen can dim at night (panel_api, night_dim)
  *   chime: true          soft chime on the tablet when the doorbell rings
  */
-const CP_VERSION = '2.0.0';
+const CP_VERSION = '3.0.0';
 
 const CP_DEFAULTS = {
   weather: 'weather.toronto_forecast',
@@ -74,7 +74,8 @@ const CP_DEFAULTS = {
     'light.front_foyer_front_foyer_main_lights', 'light.stairs_stairs_main_lights',
   ],
   kobe: ['switch.tp_link_smart_plug_73d0_handrails_gazebo', 'switch.tp_link_smart_plug_73d0_gazebo_fan'],
-  cameras: null,
+  cameras: null,           // Kobe's screen
+  all_cameras: null,       // the all-cameras screen (default: every camera; the doorbell is shown biggest)
   doorbell_sensor: null,
   doorbell_camera: null,
   spotify: null,
@@ -120,6 +121,7 @@ const ICON = {
   vup: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 12h4M19 10v4"/></svg>',
   heart: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20.5s-7.5-4.6-9.3-9.3C1.5 8 3.6 4.5 7 4.5c2 0 3.5 1.2 5 3 1.5-1.8 3-3 5-3 3.4 0 5.5 3.5 4.3 6.7-1.8 4.7-9.3 9.3-9.3 9.3z"/></svg>',
   wave: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 9c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M2 15c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"/></svg>',
+  cam: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5l13-3.5 1.6 6L4.6 13.5z"/><path d="M17.2 8.6l3.3-.9M8 12.4l1.2 4.1M5 19.5h5.6l-1.4-3"/><circle cx="7" cy="8.8" r=".8"/></svg>',
   close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
 };
 
@@ -132,7 +134,7 @@ button:focus-visible{outline:2px solid #2BD681;outline-offset:3px}
 svg{display:block}
 .stage{position:absolute;left:0;top:0;width:1280px;height:800px;transform-origin:0 0;overflow:hidden;background:#061c13}
 .snow{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.pile{position:absolute;right:0;bottom:0;width:440px;height:130px;pointer-events:none;transform-origin:100% 100%;transition:transform 30s linear}
+.pile{transition:transform 30s linear,opacity .3s;position:absolute;right:0;bottom:0;width:440px;height:130px;pointer-events:none;transform-origin:100% 100%}
 .screen{position:absolute;inset:0;transition:opacity .25s ease,transform .25s ease}
 .screen.hidden{opacity:0;pointer-events:none;transform:scale(.98)}
 .temps{position:absolute;z-index:2;right:48px;top:40px;display:flex;gap:28px;align-items:flex-end;text-align:right}
@@ -142,8 +144,8 @@ svg{display:block}
 .heat{display:flex;align-items:center;justify-content:flex-end;gap:5px;margin-bottom:6px;font-size:13px;font-weight:600;color:#FFB070}
 .heat svg{width:16px;height:16px}
 .heat[hidden]{display:none}
-.home{position:absolute;inset:0;padding:44px 48px 28px;display:flex;flex-direction:column;align-items:center;gap:32px;text-align:center}
-.time{font-family:Fraunces,Georgia,serif;font-weight:300;font-size:124px;line-height:.9;letter-spacing:-2px}
+.home{position:absolute;inset:0;padding:44px 48px 28px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:36px;text-align:center}
+.time{font-family:Fraunces,Georgia,serif;font-weight:300;font-size:84px;line-height:.9;letter-spacing:-2px}
 .date{margin-top:14px;font-size:15px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;color:#9DB5A8}
 .circles{display:flex;gap:64px}
 .cwrap{width:220px;display:flex;flex-direction:column;align-items:center;gap:16px}
@@ -160,7 +162,7 @@ svg{display:block}
 .cname{font-size:23px;font-weight:700}
 .music{display:flex;flex-direction:column;align-items:center;gap:12px}
 .spot{width:1080px;height:148px;border-radius:34px;padding:0 20px 0 0;overflow:hidden;background:rgba(255,255,255,.055);border:1.5px solid rgba(255,255,255,.1);
-  display:flex;align-items:center;gap:16px;text-align:left;touch-action:pan-y}
+  display:flex;align-items:center;gap:20px;text-align:left;touch-action:none}
 .spot-open{flex:1;min-width:0;display:flex;align-items:center;gap:16px;text-align:left}
 .art{position:relative;width:148px;height:148px;border-radius:32px 0 0 32px;flex:none;background:#0E7C4A;display:grid;place-items:center;overflow:hidden}
 .art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -226,9 +228,9 @@ svg{display:block}
 .cam .tag i,.ring-tag i{width:9px;height:9px;border-radius:50%;background:#FF5A4E}
 .empty{display:grid;place-items:center;color:#9DB5A8;font-size:18px;border:1.5px dashed rgba(255,255,255,.15);border-radius:22px}
 .feat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
-.fbtn{height:132px;border-radius:26px;border:1.5px solid rgba(255,255,255,.09);background:rgba(255,255,255,.05);padding:14px;display:flex;align-items:center;gap:20px;text-align:left}
+.fbtn{height:100px;border-radius:26px;border:1.5px solid rgba(255,255,255,.09);background:rgba(255,255,255,.05);padding:14px;display:flex;align-items:center;gap:20px;text-align:left}
 .fbtn.active,.pl.active{border-color:#2BD681}
-.fart{width:104px;height:104px;border-radius:18px;flex:none;display:grid;place-items:center}
+.fart{width:72px;height:72px;border-radius:18px;flex:none;display:grid;place-items:center}
 .fart svg{width:44px;height:44px}
 .ftitle{display:block;font-size:26px;font-weight:700}
 .fsub{display:block;margin-top:4px;font-size:16px;color:#9DB5A8}
@@ -257,6 +259,22 @@ svg{display:block}
 .ring-close{position:absolute;right:40px;bottom:40px;height:80px;padding:0 36px;border-radius:40px;background:rgba(0,0,0,.65);font-size:22px;font-weight:700;display:flex;align-items:center;gap:12px}
 .ring-close svg{width:26px;height:26px}
 .ring-note{position:absolute;left:40px;bottom:52px;font-size:16px;color:#C9D6CE;background:rgba(0,0,0,.55);padding:10px 16px;border-radius:12px}
+.camsbtn{position:absolute;left:44px;top:40px;z-index:2;width:64px;height:64px;border-radius:50%;background:rgba(255,255,255,.06);border:1.5px solid rgba(255,255,255,.1);display:grid;place-items:center;color:#C9D6CE}
+.camsbtn svg{width:30px;height:30px}
+.allcams{flex:1;min-height:0;display:grid;gap:14px;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr))}
+.allcams .cam.bell{grid-column:span 2;grid-row:span 2}
+.allcams.zoom .cam:not(.big){display:none}
+.zvols{display:grid;gap:14px}
+.zv{border-radius:22px;border:1.5px solid rgba(255,255,255,.09);background:rgba(255,255,255,.045);padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.zv.on{border-color:#2BD681}
+.zv .top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.zname{text-align:left;font-size:18px;font-weight:700;min-width:0}
+.zname span{display:block;font-size:13px;font-weight:500;color:#9DB5A8}
+.zv.on .zname span{color:#2BD681}
+.zpct{font-size:17px;font-weight:700;color:#C9D6CE}
+.zv .row{display:flex;align-items:center;gap:12px}
+.zv .rb{width:52px;height:52px}
+.zv:not(.on) .hbar .f{background:rgba(255,255,255,.3)}
 .tbtn{text-align:right;border-radius:14px;padding:4px 6px;margin:-4px -6px}
 .time-btn{display:block;margin:0 auto}
 .pop{position:absolute;right:40px;top:150px;min-width:300px;padding:18px 20px;border-radius:24px;background:#0d2a1e;border:1.5px solid rgba(255,255,255,.12);
@@ -345,6 +363,10 @@ class CalmPanel extends HTMLElement {
     this._bellCam = c.doorbell_camera || find('camera.', ['doorbell', 'door', 'bell']);
     const ents = this._hass.entities || {};
     this._zones = (c.zones || ids.filter((i) => i.startsWith('media_player.') && ents[i] && ents[i].platform === 'sonos').sort()).map((z) => (typeof z === 'string' ? { entity: z } : z)).filter((z) => this._st(z.entity));
+    const cams = ids.filter((i) => i.startsWith('camera.')).sort();
+    const fluent = cams.filter((i) => /_fluent$/.test(i));
+    this._allCams = (c.all_cameras || (fluent.length ? fluent : cams)).filter((i) => this._st(i));
+    if (this._bellCam && this._allCams.includes(this._bellCam)) this._allCams = [this._bellCam].concat(this._allCams.filter((i) => i !== this._bellCam));
     this._cameras = (c.cameras || ids.filter((i) => i.startsWith('camera.')).sort()).filter((i) => this._st(i));
     let sc = c.shortcuts;
     if (!sc) {
@@ -387,6 +409,7 @@ class CalmPanel extends HTMLElement {
 <canvas class="snow"></canvas>
 <svg class="pile" viewBox="0 0 440 130" preserveAspectRatio="none" aria-hidden="true"><path d="M0 130 C70 122 125 106 195 95 C255 86 305 56 355 40 C390 29 418 15 440 4 L440 130 Z" fill="#EEF4F1"/><path d="M115 130 C175 117 235 108 295 87 C345 70 392 57 440 44 L440 130 Z" fill="#fff"/></svg>
 <div class="screen" data-screen="home">
+  <button class="camsbtn" data-open="cams" aria-label="All cameras">${ICON.cam}</button>
   <div class="temps">
     <button class="tbtn" data-pop="out" aria-label="Outside forecast"><div class="temp-v" id="t-out">--°</div><div class="temp-l" id="t-out-l">Outside</div></button>
     <div class="temp-sep"></div>
@@ -402,8 +425,6 @@ class CalmPanel extends HTMLElement {
       <section class="spot" aria-label="Spotify. Swipe left for the next song, right for the previous one">
         <button class="spot-open" data-open="spot"><span class="art">${ICON.note}<img alt="" hidden></span><span class="song-wrap"><span class="song" style="display:block">Nothing playing</span><span class="artist" style="display:block">Spotify</span></span></button>
         <button class="zone-btn" data-pop="zone" aria-label="Choose speakers" style="flex:none;max-width:150px;text-align:left"><span class="zone"></span><span style="display:block;font-size:13px;color:#9DB5A8">Speakers</span></button>
-        <button class="chip" data-sc="0"></button>
-        <button class="chip" data-sc="1"></button>
         <button class="pp" data-pp aria-label="Play">${ICON.play}</button>
       </section>
       <div class="vol" data-vol>
@@ -510,12 +531,14 @@ class CalmPanel extends HTMLElement {
       if (t.dataset.sc != null) return this._runShortcut(+t.dataset.sc);
       if (t.hasAttribute('data-pp')) return this._playPause();
       if (t.dataset.vstep) return this._volStep(+t.dataset.vstep);
+      if (t.dataset.zstep) return this._zoneStep(t.dataset.zid, +t.dataset.zstep);
       if (t.dataset.skip) return this._skip(+t.dataset.skip);
       if (t.classList.contains('backb')) return this._open('home');
       if (t.classList.contains('ring-close')) return this._ring(false);
       if (t.dataset.act) return this._detailAction(t);
     });
     this._wireSwipe(this.$('.spot'));
+    this._wireHomeSwipe(this.$('[data-screen="home"]'));
     this._wirePinchBack(this.$('.detail'));
     this._wireBars(r);
   }
@@ -598,8 +621,21 @@ class CalmPanel extends HTMLElement {
   _dist(pts) { const [a, b] = Array.from(pts.values()); return Math.hypot(a.x - b.x, a.y - b.y); }
 
   _wireSwipe(el) {
-    let sx = null, sy = null;
-    el.addEventListener('pointerdown', (e) => { sx = e.clientX; sy = e.clientY; this._volTouch(); });
+    let sx = null, sy = null, d0 = null;
+    const pts = new Map();
+    el.addEventListener('pointerdown', (e) => {
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 2) { d0 = this._dist(pts); sx = null; return; } // two fingers: a pinch, not a swipe
+      sx = e.clientX; sy = e.clientY; this._volTouch();
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size >= 2 && d0 != null && this._dist(pts) - d0 > 50 * (this._scale || 1)) { d0 = null; pts.clear(); this._open('spot'); }
+    });
+    const lift = (e) => { pts.delete(e.pointerId); if (pts.size < 2) d0 = null; };
+    el.addEventListener('pointerup', lift, true);
+    el.addEventListener('pointercancel', lift, true);
     el.addEventListener('pointerup', (e) => {
       if (sx == null) return;
       const dx = (e.clientX - sx) / (this._scale || 1), dy = (e.clientY - sy) / (this._scale || 1);
@@ -611,6 +647,22 @@ class CalmPanel extends HTMLElement {
     });
     el.addEventListener('pointercancel', () => { sx = null; });
     el.addEventListener('click', (e) => { if (this._swiped) { e.stopPropagation(); e.preventDefault(); } }, true);
+  }
+
+  // Swipe left on an empty part of the home screen to see all the cameras.
+  _wireHomeSwipe(el) {
+    let sx = null, sy = null;
+    el.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('.spot,.circle,.hbar,.pop,.vol')) { sx = null; return; }
+      sx = e.clientX; sy = e.clientY;
+    });
+    el.addEventListener('pointerup', (e) => {
+      if (sx == null) return;
+      const dx = (e.clientX - sx) / (this._scale || 1), dy = (e.clientY - sy) / (this._scale || 1);
+      sx = null;
+      if (dx < -90 && Math.abs(dx) > Math.abs(dy) * 1.5) this._open('cams');
+    });
+    el.addEventListener('pointercancel', () => { sx = null; });
   }
 
   // Horizontal (.hbar) and vertical (.vbar) drag sliders, by event delegation.
@@ -636,6 +688,7 @@ class CalmPanel extends HTMLElement {
     this._paintBar(bar, v);
     const key = bar.dataset.hbar || bar.dataset.vbar;
     if (key === 'vol') { this._volTouch(); this._throttle('vol', final, () => this._call('media_player', 'volume_set', { entity_id: this._spotify, volume_level: v / 100 })); }
+    else if (key.startsWith('zvol:')) { const id = key.slice(5); this._volTouch(); this._throttle(key, final, () => this._call('media_player', 'volume_set', { entity_id: id, volume_level: v / 100 })); const pc = bar.closest('.zv'); if (pc) pc.querySelector('.zpct').textContent = v + '%'; }
     else if (key.startsWith('grp:')) { const k = key.slice(4); this._want(k, { on: v > 0, bri: v }); this._sendGroupBri(k, v, final); }
     else this._throttle(key, final, () => this._setBri([key], v));
   }
@@ -699,6 +752,7 @@ class CalmPanel extends HTMLElement {
       const ids = this._groupList('kobe');
       if (ids.length) this._call('homeassistant', lv.on ? 'turn_off' : 'turn_on', { entity_id: ids });
       this._want(k, { on: !lv.on, bri: 100 });
+      if (!lv.on && this._screen === 'home') this._open('kobe'); // show the backyard camera while Kobe is out
       return;
     }
     const ids = this._groupList(k === 'acc' ? 'accent_lights' : 'big_lights').filter((i) => this._ok(i));
@@ -810,6 +864,16 @@ class CalmPanel extends HTMLElement {
     w.classList.remove('out-l', 'out-r'); void w.offsetWidth;
     w.classList.add(dir > 0 ? 'out-r' : 'out-l');
     requestAnimationFrame(() => requestAnimationFrame(() => w.classList.remove('out-l', 'out-r')));
+  }
+
+  _zoneStep(id, d) {
+    const s = this._st(id); if (!s) return;
+    this._volTouch();
+    const v = clamp(Math.round(((s.attributes.volume_level || 0) * 100) + d), 0, 100);
+    const card = this.$(`.zv[data-zv="${id}"]`);
+    if (card) { this._paintBar(card.querySelector('.hbar'), v); card.querySelector('.zpct').textContent = v + '%'; }
+    this._call('media_player', 'volume_set', { entity_id: id, volume_level: v / 100 });
+    this._holdUntil = Date.now() + 1500;
   }
 
   _volStep(d) {
@@ -939,6 +1003,7 @@ class CalmPanel extends HTMLElement {
     this._popClose();
     if (which !== this._screen) this._camBig = null;
     this._screen = which;
+    this.$('.pile').style.opacity = which === 'home' ? '' : '0'; // keep the drift off the busy screens
     const home = this.$('[data-screen="home"]'), det = this.$('[data-screen="detail"]');
     home.classList.toggle('hidden', which !== 'home');
     det.classList.toggle('hidden', which === 'home');
@@ -958,6 +1023,7 @@ class CalmPanel extends HTMLElement {
     else if (w === 'big') el.innerHTML = this._bigHtml();
     else if (w === 'kobe') el.innerHTML = this._kobeHtml();
     else if (w === 'spot') el.innerHTML = this._spotHtml();
+    else if (w === 'cams') el.innerHTML = this._camsHtml();
     this._detailKey = this._detailSig();
   }
 
@@ -968,7 +1034,8 @@ class CalmPanel extends HTMLElement {
     if (w === 'acc') ids = this._config.accent_lights || [];
     else if (w === 'big') ids = this._config.big_lights || [];
     else if (w === 'kobe') ids = (this._config.kobe || []).concat(this._cameras || []);
-    else if (w === 'spot') ids = [this._spotify];
+    else if (w === 'spot') ids = [this._spotify].concat((this._zones || []).map((z) => z.entity));
+    else if (w === 'cams') ids = this._allCams || [];
     return w + ids.map((i) => { const s = h.states[i]; return s ? s.last_updated + (w === 'kobe' && i.startsWith('camera.') ? s.attributes.access_token : '') : 'x'; }).join('|');
   }
 
@@ -1037,6 +1104,23 @@ class CalmPanel extends HTMLElement {
     return `<img alt="" onerror="this.style.visibility='hidden'" src="/api/camera_proxy_stream/${esc(id)}?token=${esc(s.attributes.access_token || '')}">`;
   }
 
+  // Small tiles show a picture that refreshes every few seconds (lighter for the tablet); the doorbell and
+  // an enlarged camera show live video.
+  _camSnap(id) {
+    const s = this._st(id); if (!s) return '';
+    return `<img alt="" data-snap="${esc(id)}" onerror="this.style.visibility='hidden'" onload="this.style.visibility='visible'" src="/api/camera_proxy/${esc(id)}?token=${esc(s.attributes.access_token || '')}&t=${Date.now()}">`;
+  }
+
+  _camsHtml() {
+    const cams = this._allCams || [];
+    const body = cams.length ? cams.map((id) => {
+      const bell = id === this._bellCam;
+      const live = bell || this._camBig === id;
+      return `<button class="cam${bell ? ' bell' : ''}${this._camBig === id ? ' big' : ''}" data-cam="${esc(id)}" aria-label="${esc(this._name(id))}, tap to make it bigger">${live ? this._camImg(id) : this._camSnap(id)}<div class="tag"><i></i>${esc(bell ? 'Doorbell' : this._name(id).replace(/ fluent$/i, ''))}</div></button>`;
+    }).join('') : '<div class="empty" style="grid-column:1/-1;grid-row:1/-1">No cameras found</div>';
+    return this._head('Cameras', 'Tap one to make it bigger') + `<div class="cams allcams${this._camBig ? ' zoom' : ''}">${body}</div>`;
+  }
+
   _kobeHtml() {
     const lv = this._level('kobe');
     const cams = this._cameras || [];
@@ -1066,10 +1150,21 @@ class CalmPanel extends HTMLElement {
         <button class="rb" data-skip="1" aria-label="Next">${ICON.next}</button></div>`) + `
       <div class="feat">${sc}</div>
       <div style="flex:1;min-height:0;display:flex;flex-direction:column"><h2 class="h2">Your top 5</h2><div class="pls">${pls}</div></div>
-      <div class="bigvol"><button class="rb big" data-vstep="-5" aria-label="Volume down">${ICON.vdown}</button>
-        <div class="hbar" data-hbar="vol" style="width:760px" role="slider" aria-label="Volume"><div class="f" style="width:${vol}%"></div><div class="k" style="left:${vol}%"></div></div>
-        <button class="rb big" data-vstep="5" aria-label="Volume up">${ICON.vup}</button>
-        <div style="width:60px;font-size:20px;font-weight:700;text-align:left">${vol}%</div></div>`;
+      ${this._zvolsHtml(vol)}`;
+  }
+
+  _zvolsHtml(mainVol) {
+    const zs = (this._zones || []).length ? this._zones.slice().sort((a, b) => (b.entity === this._spotify) - (a.entity === this._spotify)) : [{ entity: this._spotify }];
+    const cards = zs.map((z) => {
+      const s = this._st(z.entity), on = this._zoneOn(z), main = z.entity === this._spotify;
+      const v = main ? mainVol : Math.round((((s && s.attributes.volume_level) || 0)) * 100);
+      return `<div class="zv${on ? ' on' : ''}" data-zv="${esc(z.entity)}">
+        <div class="top"><button class="zname" data-zone="${esc(z.entity)}" aria-pressed="${on}">${esc(this._zoneName(z))}<span>${main ? 'Main speakers' : on ? 'Playing here · tap to remove' : 'Tap to add'}</span></button><span class="zpct">${v}%</span></div>
+        <div class="row"><button class="rb" data-zstep="-5" data-zid="${esc(z.entity)}" aria-label="${esc(this._zoneName(z))} quieter">${ICON.vdown}</button>
+          <div class="hbar" data-hbar="${main ? 'vol' : 'zvol:' + esc(z.entity)}" style="flex:1" role="slider" aria-label="${esc(this._zoneName(z))} volume"><div class="f" style="width:${v}%"></div><div class="k" style="left:${v}%"></div></div>
+          <button class="rb" data-zstep="5" data-zid="${esc(z.entity)}" aria-label="${esc(this._zoneName(z))} louder">${ICON.vup}</button></div></div>`;
+    }).join('');
+    return `<div><h2 class="h2">Speakers</h2><div class="zvols" style="grid-template-columns:repeat(${Math.min(zs.length, 3)},minmax(0,1fr))">${cards}</div></div>`;
   }
 
   _detailAction(t) {
@@ -1198,6 +1293,7 @@ class CalmPanel extends HTMLElement {
     if (on) this._call('media_player', 'join', { entity_id: this._spotify, group_members: [id] });
     else this._call('media_player', 'unjoin', { entity_id: id });
     this._paintZones();
+    if (this._screen === 'spot') this._renderDetail();
   }
 
   // Kobe screen: tap a camera to fill the screen with it, tap again to go back to both.
@@ -1205,6 +1301,7 @@ class CalmPanel extends HTMLElement {
     this._camBig = this._camBig === id ? null : id;
     this.$$('.cam[data-cam]').forEach((c) => c.classList.toggle('big', c.dataset.cam === this._camBig));
     const g = this.$('.cams'); if (g) g.classList.toggle('zoom', !!this._camBig);
+    if (this._screen === 'cams') this._renderDetail();
   }
 
   // ------------------------------------------------------------ tablet screen (Home Panel app)
@@ -1290,6 +1387,9 @@ class CalmPanel extends HTMLElement {
       else if (this._popOpen) this._popClose();
     }
     this._syncDim();
+    if (this._screen === 'cams' && d.getSeconds() % 3 === 0) {
+      this.$$('img[data-snap]').forEach((im) => { const s = this._st(im.dataset.snap); if (s) im.src = `/api/camera_proxy/${im.dataset.snap}?token=${s.attributes.access_token || ''}&t=${Date.now()}`; });
+    }
     if (d.getSeconds() === 0 || this._snowShown == null) this._syncSnow();
     this.$('.pile').style.transform = `scale(${this._drift(d).toFixed(3)})`;
   }
@@ -1448,8 +1548,9 @@ const states = Object.fromEntries([
   ['weather.toronto_forecast', { state: 'snowy', last_updated: now(), attributes: { temperature: -2, friendly_name: 'Toronto' } }],
   ['climate.nest_thermostat', { state: 'heat', last_updated: now(), attributes: { current_temperature: 19.8, temperature: 21.5, hvac_action: 'heating', friendly_name: 'Nest' } }],
   ['media_player.spotify_ali', { state: 'playing', last_updated: now(), attributes: { friendly_name: 'Spotify', media_title: 'Song title', media_artist: 'Artist name', source: 'Living room', volume_level: 0.45, group_members: ['media_player.spotify_ali'], entity_picture: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#ff5fa2"/><stop offset="1" stop-color="#3d6bff"/></linearGradient></defs><rect width="10" height="10" fill="url(#g)"/></svg>') } }],
-  ['media_player.tv_surround', { state: 'idle', last_updated: now(), attributes: { friendly_name: 'TV Surround' } }],
-  ['media_player.outside_speakers', { state: 'idle', last_updated: now(), attributes: { friendly_name: 'Outside Speakers' } }],
+  ['media_player.tv_surround', { state: 'idle', last_updated: now(), attributes: { friendly_name: 'TV Surround', volume_level: 0.3 } }],
+  ['media_player.outside_speakers', { state: 'idle', last_updated: now(), attributes: { friendly_name: 'Outside Speakers', volume_level: 0.6 } }],
+  ...['backyard_left', 'side', 'front_left', 'front_right', 'ac_side'].map((n) => ['camera.' + n, { state: 'idle', last_updated: now(), attributes: { friendly_name: n.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()), access_token: 'x' } }]),
   ['camera.deck', { state: 'idle', last_updated: now(), attributes: { friendly_name: 'Deck', access_token: 'x' } }],
   ['camera.front_door', { state: 'idle', last_updated: now(), attributes: { friendly_name: 'Front Door', access_token: 'x' } }],
   ['binary_sensor.front_door_visitor', { state: 'off', last_updated: now(), attributes: { friendly_name: 'Visitor' } }],
