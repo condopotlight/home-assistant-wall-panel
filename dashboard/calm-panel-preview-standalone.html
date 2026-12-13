@@ -92,6 +92,7 @@ const CP_DEFAULTS = {
   panel_token: '',
   night_dim: 3,            // screen brightness % while the idle clock shows at night
   chime: true,
+  kiosk: true,             // hide Home Assistant's top bar and sidebar on this dashboard (add ?kiosk=off to the address to get them back)
 };
 
 const MOODS = [
@@ -141,7 +142,7 @@ svg{display:block}
 .heat{display:flex;align-items:center;justify-content:flex-end;gap:5px;margin-bottom:6px;font-size:13px;font-weight:600;color:#FFB070}
 .heat svg{width:16px;height:16px}
 .heat[hidden]{display:none}
-.home{position:absolute;inset:0;padding:56px 48px 36px;display:flex;flex-direction:column;align-items:center;gap:40px;text-align:center}
+.home{position:absolute;inset:0;padding:44px 48px 28px;display:flex;flex-direction:column;align-items:center;gap:32px;text-align:center}
 .time{font-family:Fraunces,Georgia,serif;font-weight:300;font-size:124px;line-height:.9;letter-spacing:-2px}
 .date{margin-top:14px;font-size:15px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;color:#9DB5A8}
 .circles{display:flex;gap:64px}
@@ -158,25 +159,25 @@ svg{display:block}
 .circle.unavail{opacity:.4}
 .cname{font-size:23px;font-weight:700}
 .music{display:flex;flex-direction:column;align-items:center;gap:12px}
-.spot{width:860px;height:112px;border-radius:28px;padding:0 14px 0 0;overflow:hidden;background:rgba(255,255,255,.055);border:1.5px solid rgba(255,255,255,.1);
+.spot{width:1080px;height:148px;border-radius:34px;padding:0 20px 0 0;overflow:hidden;background:rgba(255,255,255,.055);border:1.5px solid rgba(255,255,255,.1);
   display:flex;align-items:center;gap:16px;text-align:left;touch-action:pan-y}
 .spot-open{flex:1;min-width:0;display:flex;align-items:center;gap:16px;text-align:left}
-.art{position:relative;width:112px;height:112px;border-radius:26px 0 0 26px;flex:none;background:#0E7C4A;display:grid;place-items:center;overflow:hidden}
+.art{position:relative;width:148px;height:148px;border-radius:32px 0 0 32px;flex:none;background:#0E7C4A;display:grid;place-items:center;overflow:hidden}
 .art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.art svg{width:36px;height:36px}
+.art svg{width:48px;height:48px}
 .art.has-img svg{display:none}
 .song-wrap{min-width:0;transition:transform .25s ease,opacity .25s ease}
 .song-wrap.out-l{transform:translateX(-40px);opacity:0;transition:none}
 .song-wrap.out-r{transform:translateX(40px);opacity:0;transition:none}
-.song{font-size:20px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.artist{font-size:15px;color:#9DB5A8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.chip{height:60px;padding:0 20px;border-radius:30px;border:1.5px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);
-  font-size:15px;font-weight:700;line-height:1.15;text-align:left;flex:none}
+.song{font-size:26px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.artist{font-size:18px;margin-top:2px;color:#9DB5A8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{height:72px;padding:0 24px;border-radius:36px;border:1.5px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);
+  font-size:17px;font-weight:700;line-height:1.15;text-align:left;flex:none}
 .chip span{font-weight:500;color:#9DB5A8}
 .chip.active{border-color:#2BD681}
-.pp{width:72px;height:72px;border-radius:50%;background:#F2F5EF;color:#061c13;display:grid;place-items:center;flex:none}
-.pp svg{width:28px;height:28px}
-.vol{width:520px;height:72px;border-radius:36px;padding:0 8px;background:rgba(255,255,255,.055);border:1.5px solid rgba(255,255,255,.1);
+.pp{width:96px;height:96px;border-radius:50%;background:#F2F5EF;color:#061c13;display:grid;place-items:center;flex:none}
+.pp svg{width:36px;height:36px}
+.vol{width:640px;height:80px;border-radius:40px;padding:0 8px;background:rgba(255,255,255,.055);border:1.5px solid rgba(255,255,255,.1);
   display:flex;align-items:center;justify-content:center;gap:12px;transition:opacity .6s ease}
 .vol.hidden{opacity:0;pointer-events:none}
 .rb{width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.07);display:grid;place-items:center;flex:none}
@@ -186,7 +187,7 @@ svg{display:block}
 .hbar .f{position:absolute;left:0;top:0;bottom:0;border-radius:10px;background:#2BD681}
 .hbar .k{position:absolute;top:50%;width:36px;height:36px;margin:-18px 0 0 -18px;border-radius:50%;background:#F2F5EF;box-shadow:0 2px 10px rgba(0,0,0,.45)}
 .hbar::before{content:'';position:absolute;left:0;right:0;top:-16px;bottom:-16px}
-.detail{position:absolute;inset:0;padding:36px 48px 40px;display:flex;flex-direction:column;gap:24px}
+.detail{position:absolute;inset:0;padding:36px 48px 40px;display:flex;flex-direction:column;gap:24px;touch-action:none}
 .dhead{display:flex;align-items:center;gap:20px;height:72px;flex:none}
 .backb{width:72px;height:72px;border-radius:50%;background:rgba(255,255,255,.07);display:grid;place-items:center;flex:none}
 .backb svg{width:28px;height:28px}
@@ -239,6 +240,8 @@ svg{display:block}
 .plname{font-size:17px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .nowpill{display:flex;align-items:center;gap:14px;padding:8px 8px 8px 22px;border-radius:40px;background:rgba(255,255,255,.05);border:1.5px solid rgba(255,255,255,.09);max-width:460px}
 .nowpill .t{min-width:0;text-align:right}
+.nowpill .pp{width:60px;height:60px}
+.nowpill .pp svg{width:26px;height:26px}
 .nowpill .pp,.nowpill .rb{width:60px;height:60px}
 .bigvol{display:flex;align-items:center;justify-content:center;gap:16px}
 .idle{position:absolute;inset:0;background:#000;transition:opacity .8s ease}
@@ -268,7 +271,7 @@ svg{display:block}
 .hours{display:flex;gap:16px}
 .hours div{text-align:center;font-size:18px;font-weight:600}
 .hours div span{display:block;font-size:13px;color:#9DB5A8;font-weight:500;margin-bottom:4px}
-.zone{display:block;font-size:15px;color:#2BD681;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.zone{display:block;font-size:17px;color:#2BD681;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
 .zrow{display:flex;gap:10px;flex-wrap:wrap}
 .zbtn{height:56px;padding:0 20px;border-radius:28px;border:1.5px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);font-size:16px;font-weight:700}
 .zbtn.on{border-color:#2BD681;background:#0E7C4A}
@@ -404,7 +407,7 @@ class CalmPanel extends HTMLElement {
       </section>
       <div class="vol" data-vol>
         <button class="rb" data-vstep="-5" aria-label="Volume down">${ICON.vdown}</button>
-        <div class="hbar" data-hbar="vol" style="width:330px" role="slider" aria-label="Volume"><div class="f"></div><div class="k"></div></div>
+        <div class="hbar" data-hbar="vol" style="width:430px" role="slider" aria-label="Volume"><div class="f"></div><div class="k"></div></div>
         <button class="rb" data-vstep="5" aria-label="Volume up">${ICON.vup}</button>
       </div>
     </div>
@@ -434,9 +437,30 @@ class CalmPanel extends HTMLElement {
     this._lastTouch = Date.now();
     this._snowShown = null;
     this._syncSnow();
+    this._kiosk(true);
+  }
+
+  // Full screen: hide Home Assistant's top bar and sidebar while this dashboard is open.
+  _kiosk(on) {
+    if (on && (!this._config.kiosk || /[?&]kiosk=off/.test(location.search))) return;
+    try {
+      const add = (root, id, css) => {
+        if (!root) return;
+        let st = root.querySelector('#' + id);
+        if (!on) { if (st) st.remove(); return; }
+        if (!st) { st = document.createElement('style'); st.id = id; st.textContent = css; root.appendChild(st); }
+      };
+      let n = this, hui = null;
+      while (n && !hui) { const r = n.getRootNode(); if (r && r.host && r.host.localName === 'hui-root') hui = r; n = r && r.host; }
+      add(hui, 'cp-kiosk', '.header,.toolbar,app-header{display:none!important}#view,hui-view-container{padding-top:0!important;min-height:100vh!important;margin-top:0!important}:host{--header-height:0px!important}');
+      const ha = document.querySelector('home-assistant'), main = ha && ha.shadowRoot && ha.shadowRoot.querySelector('home-assistant-main');
+      add(main && main.shadowRoot, 'cp-kiosk', 'ha-sidebar{display:none!important}ha-drawer{--mdc-drawer-width:0px!important}');
+      setTimeout(() => this._fit(), 50);
+    } catch (e) { /* not inside Home Assistant (preview) */ }
   }
 
   _stop() {
+    this._kiosk(false);
     clearInterval(this._clockT); clearInterval(this._histT);
     if (this._raf) cancelAnimationFrame(this._raf);
     this._raf = null;
@@ -491,6 +515,7 @@ class CalmPanel extends HTMLElement {
       if (t.dataset.act) return this._detailAction(t);
     });
     this._wireSwipe(this.$('.spot'));
+    this._wirePinchBack(this.$('.detail'));
     this._wireBars(r);
   }
 
@@ -542,6 +567,31 @@ class CalmPanel extends HTMLElement {
     };
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', end);
+  }
+
+  // Pinch in (two fingers together) on an open screen: a big camera goes back to normal first, otherwise back home.
+  _wirePinchBack(el) {
+    const pts = new Map();
+    let d0 = null;
+    const down = (e) => {
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 2) d0 = this._dist(pts);
+    };
+    const move = (e) => {
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size < 2 || d0 == null) return;
+      if (d0 - this._dist(pts) > 60 * (this._scale || 1)) {
+        d0 = null; pts.clear();
+        this._bar = null;
+        if (this._camBig) this._camZoom(this._camBig); else this._open('home');
+      }
+    };
+    const up = (e) => { pts.delete(e.pointerId); if (pts.size < 2) d0 = null; };
+    el.addEventListener('pointerdown', down, true);
+    el.addEventListener('pointermove', move, true);
+    el.addEventListener('pointerup', up, true);
+    el.addEventListener('pointercancel', up, true);
   }
 
   _dist(pts) { const [a, b] = Array.from(pts.values()); return Math.hypot(a.x - b.x, a.y - b.y); }
