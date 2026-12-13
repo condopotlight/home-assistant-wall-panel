@@ -789,7 +789,8 @@ class CalmPanel extends HTMLElement {
     v.querySelectorAll('button').forEach((b) => { b.tabIndex = this._volShown ? 0 : -1; });
   }
 
-  // playlists can be full entries ({name, uri}) or just names, which are looked up in your Spotify library.
+  // playlists can be full entries ({name, uri}), just names, or a label with the Spotify playlist to
+  // look up ({name: 'Dine', playlist: 'Dinner Jazz'}); names are looked up in your Spotify library.
   async _loadPlaylists() {
     const want = (this._config.playlists || []).slice(0, 5).map((p) => (typeof p === 'string' ? { name: p } : p));
     if (want.length && want.every((p) => p.uri)) { this._playlists = want; return; }
@@ -806,8 +807,9 @@ class CalmPanel extends HTMLElement {
       this._playlists = want.length
         ? want.map((p) => {
           if (p.uri) return p;
-          const m = all.find((c) => norm(c.name) === norm(p.name)) || all.find((c) => norm(c.name).includes(norm(p.name)));
-          return m ? Object.assign({}, m, { name: p.name }) : { name: p.name, missing: true };
+          const q = norm(p.playlist || p.name);
+          const m = all.find((c) => norm(c.name) === q) || all.find((c) => norm(c.name).includes(q));
+          return m ? Object.assign({}, m, { name: p.name, sub: m.name }) : { name: p.name, missing: true };
         })
         : all.slice(0, 5);
       if (this._screen === 'spot') this._renderDetail();
