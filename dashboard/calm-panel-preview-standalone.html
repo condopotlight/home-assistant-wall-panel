@@ -1386,7 +1386,17 @@ class CalmPanel extends HTMLElement {
     }
     this._syncDim();
     if (this._screen === 'cams' && d.getSeconds() % 3 === 0) {
-      this.$$('img[data-snap]').forEach((im) => { const s = this._st(im.dataset.snap); if (s) im.src = `/api/camera_proxy/${im.dataset.snap}?token=${s.attributes.access_token || ''}&t=${Date.now()}`; });
+      // Cameras can take several seconds to hand over a picture: load the next one in the background and
+      // swap it in when it arrives, so a slow camera never shows a blank tile.
+      this.$$('img[data-snap]').forEach((im) => {
+        const s = this._st(im.dataset.snap);
+        if (!s || im._loading || !im.complete) return;
+        const n = new Image();
+        im._loading = true;
+        n.onload = () => { im._loading = false; im.src = n.src; };
+        n.onerror = () => { im._loading = false; };
+        n.src = `/api/camera_proxy/${im.dataset.snap}?token=${s.attributes.access_token || ''}&t=${Date.now()}`;
+      });
     }
     if (d.getSeconds() === 0 || this._snowShown == null) this._syncSnow();
     this.$('.pile').style.transform = `scale(${this._drift(d).toFixed(3)})`;
