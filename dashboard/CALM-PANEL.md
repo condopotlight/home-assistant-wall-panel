@@ -25,15 +25,16 @@ Everything works with no options. Add any of these only if the defaults guess wr
 type: custom:calm-panel
 weather: weather.toronto_forecast
 climate: climate.nest_thermostat
-spotify: media_player.spotify_ali
+player: media_player.house_speakers_house_speakers   # what the music card controls
+spotify: media_player.spotify_ali_farahzad          # where your playlists come from
 shortcuts:                       # default: scripts with "ambien" / "liked" in their id
   - name: Ambience
-    script: script.ambience_whole_house
+    script: script.ambience_mix
   - name: Liked Songs
-    script: script.liked_songs_whole_house
+    script: script.play_liked_songs
 cameras: [camera.deck, camera.front_door]          # default: every camera
-doorbell_sensor: binary_sensor.front_door_visitor  # turns on when someone rings
-doorbell_camera: camera.front_door
+doorbell_sensor: binary_sensor.reolink_video_doorbell_poe_visitor  # turns on when someone rings
+doorbell_camera: camera.reolink_video_doorbell_poe_fluent
 accent_lights: [light.living_room_living_room_cove_lights, light.living_room_floor_lamp, light.beams, light.floor_leds, light.smart_led_strip, light.front_foyer_front_foyer_front_accent]
 big_lights: [light.living_room_living_room_main_lights, light.kitchen_kitchen_main_lights, light.kitchen_kitchen_island_multilights, light.kitchen_kitchen_island_single, light.dining_room_dining_room_main_lights, light.office_office_main_lights, light.front_foyer_front_foyer_main_lights, light.stairs_stairs_main_lights]
 kobe: [switch.tp_link_smart_plug_73d0_handrails_gazebo, switch.tp_link_smart_plug_73d0_gazebo_fan]

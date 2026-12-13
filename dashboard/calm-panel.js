@@ -19,7 +19,8 @@
  *   cameras: [camera.deck, camera.front_door]  (default: every camera.* entity)
  *   doorbell_sensor: binary_sensor.front_door_visitor  (default: first binary_sensor with doorbell/ding/visitor/ring in its id)
  *   doorbell_camera: camera.front_door        (default: first camera with door/bell in its id)
- *   spotify: media_player.spotify_ali         (default: first media_player.spotify* entity)
+ *   player: media_player.house_speakers       the speaker the Spotify card controls (default: the spotify entity)
+ *   spotify: media_player.spotify_ali         used to list your playlists (default: first media_player.spotify* entity)
  *   shortcuts:                                (default: scripts with "ambien" and "liked" in their id)
  *     - { name: Ambience, script: script.ambience_whole_house }
  *     - { name: Liked Songs, uri: "spotify:user:XXXX:collection", source: "Whole house" }
@@ -47,6 +48,7 @@ const CP_DEFAULTS = {
   doorbell_sensor: null,
   doorbell_camera: null,
   spotify: null,
+  player: null,
   shortcuts: null,
   playlists: null,
   idle_seconds: 90,
@@ -269,8 +271,9 @@ class CalmPanel extends HTMLElement {
     const find = (pre, words) => ids.find((i) => i.startsWith(pre) && words.some((w) => i.includes(w)));
     this._climate = c.climate || ids.filter((i) => i.startsWith('climate.')).sort()[0];
     this._weather = c.weather && this._st(c.weather) ? c.weather : ids.find((i) => i.startsWith('weather.'));
-    this._spotify = c.spotify || find('media_player.', ['spotify']);
-    this._bellSensor = c.doorbell_sensor || find('binary_sensor.', ['doorbell', 'ding', 'visitor', '_ring', 'bell']);
+    this._spotifySrc = c.spotify || find('media_player.', ['spotify']);
+    this._spotify = c.player || this._spotifySrc; // the player the card controls
+    this._bellSensor = c.doorbell_sensor || find('binary_sensor.', ['visitor', 'ding', '_ring', 'doorbell_press', 'button_press']);
     this._bellCam = c.doorbell_camera || find('camera.', ['doorbell', 'door', 'bell']);
     this._cameras = (c.cameras || ids.filter((i) => i.startsWith('camera.')).sort()).filter((i) => this._st(i));
     let sc = c.shortcuts;
@@ -648,12 +651,13 @@ class CalmPanel extends HTMLElement {
 
   async _loadPlaylists() {
     if (this._config.playlists) { this._playlists = this._config.playlists.slice(0, 5); return; }
-    if (!this._spotify) return;
+    const src = this._spotifySrc || this._spotify;
+    if (!src) return;
     try {
-      const root = await this._hass.callWS({ type: 'media_player/browse_media', entity_id: this._spotify });
+      const root = await this._hass.callWS({ type: 'media_player/browse_media', entity_id: src });
       const kid = (root.children || []).find((c) => /current_user_playlists/.test(c.media_content_id || '') || /playlists/i.test(c.title || ''));
       if (!kid) return;
-      const res = await this._hass.callWS({ type: 'media_player/browse_media', entity_id: this._spotify, media_content_id: kid.media_content_id, media_content_type: kid.media_content_type });
+      const res = await this._hass.callWS({ type: 'media_player/browse_media', entity_id: src, media_content_id: kid.media_content_id, media_content_type: kid.media_content_type });
       this._playlists = (res.children || []).slice(0, 5).map((c) => ({ name: c.title, uri: c.media_content_id, type: c.media_content_type, image: c.thumbnail }));
       if (this._screen === 'spot') this._renderDetail();
     } catch (e) { /* no browse support: list stays empty */ }
@@ -661,7 +665,13 @@ class CalmPanel extends HTMLElement {
 
   _playPlaylist(p) {
     this._volTouch();
-    this._call('media_player', 'play_media', { entity_id: this._spotify, media_content_id: p.uri, media_content_type: p.type || 'playlist' });
+    let id = p.uri, type = p.type || 'playlist';
+    // Playing on a speaker that isn't the Spotify entity (e.g. Sonos): hand it a plain Spotify link.
+    if (this._spotify !== this._spotifySrc) {
+      const m = /spotify:(playlist|album|artist|track):([A-Za-z0-9]+)/.exec(id || '');
+      if (m) { id = `https://open.spotify.com/${m[1]}/${m[2]}`; type = m[1] === 'track' ? 'music' : 'playlist'; }
+    }
+    this._call('media_player', 'play_media', { entity_id: this._spotify, media_content_id: id, media_content_type: type, enqueue: 'replace' });
   }
 
   // ------------------------------------------------------------ climate
