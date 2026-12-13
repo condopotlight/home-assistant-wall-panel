@@ -29,7 +29,7 @@
  *   snow: auto           auto = December and January only
  *   return_home_seconds: 30
  *   night_start: 22, night_end: 6, night_level: 30
- *   zones: [switch.play_on_house_speakers, ...]   (default: every switch.play_on_* entity)
+ *   zones: [media_player.tv_surround, ...]   speakers that can join the music (default: every Sonos player)
  *   panel_token: "..."   Home Panel's API token, so the screen can dim at night (panel_api, night_dim)
  *   chime: true          soft chime on the tablet when the doorbell rings
  */
@@ -62,7 +62,7 @@ const CP_DEFAULTS = {
   night_start: 22,         // from this hour until night_end, tapping a circle turns lights on at night_level
   night_end: 6,
   night_level: 30,
-  zones: null,             // speaker zone switches (default: switch.play_on_*)
+  zones: null,             // speakers that can join the music player's group (default: every Sonos player)
   panel_api: 'http://127.0.0.1:2323', // Home Panel's API on the tablet, for night dimming
   panel_token: '',
   night_dim: 3,            // screen brightness % while the idle clock shows at night
@@ -318,7 +318,8 @@ class CalmPanel extends HTMLElement {
     this._spotify = c.player || this._spotifySrc; // the player the card controls
     this._bellSensor = c.doorbell_sensor || find('binary_sensor.', ['visitor', 'ding', '_ring', 'doorbell_press', 'button_press']);
     this._bellCam = c.doorbell_camera || find('camera.', ['doorbell', 'door', 'bell']);
-    this._zones = (c.zones || ids.filter((i) => i.startsWith('switch.play_on_')).sort()).map((z) => (typeof z === 'string' ? { entity: z } : z)).filter((z) => this._st(z.entity));
+    const ents = this._hass.entities || {};
+    this._zones = (c.zones || ids.filter((i) => i.startsWith('media_player.') && ents[i] && ents[i].platform === 'sonos').sort()).map((z) => (typeof z === 'string' ? { entity: z } : z)).filter((z) => this._st(z.entity));
     this._cameras = (c.cameras || ids.filter((i) => i.startsWith('camera.')).sort()).filter((i) => this._st(i));
     let sc = c.shortcuts;
     if (!sc) {
@@ -429,7 +430,7 @@ class CalmPanel extends HTMLElement {
       while (n && !hui) { const r = n.getRootNode(); if (r && r.host && r.host.localName === 'hui-root') hui = r; n = r && r.host; }
       add(hui, 'cp-kiosk', '.header,.toolbar,app-header{display:none!important}#view,hui-view-container{padding-top:0!important;min-height:100vh!important;margin-top:0!important}:host{--header-height:0px!important}');
       const ha = document.querySelector('home-assistant'), main = ha && ha.shadowRoot && ha.shadowRoot.querySelector('home-assistant-main');
-      add(main && main.shadowRoot, 'cp-kiosk', 'ha-sidebar{display:none!important}ha-drawer{--mdc-drawer-width:0px!important}');
+      add(main && main.shadowRoot, 'cp-kiosk', 'ha-sidebar{display:none!important}ha-drawer{--mdc-drawer-width:0px!important;--ha-sidebar-width:0px!important}');
       setTimeout(() => this._fit(), 50);
     } catch (e) { /* not inside Home Assistant (preview) */ }
   }
@@ -1138,15 +1139,17 @@ class CalmPanel extends HTMLElement {
     this.$('#hours').innerHTML = hrs.length ? hrs.map((x) => `<div><span>${new Date(x.datetime).toLocaleTimeString([], { hour: 'numeric' }).replace(/\s?([AP])M/i, (m, p) => p.toLowerCase())}</span>${fmtT(x.temperature)}°</div>`).join('') : '<div style="font-size:15px;color:#9DB5A8">Loading…</div>';
   }
 
-  // Speaker zones: each switch.play_on_* says whether music plays there.
+  // Speaker zones: Sonos speakers grouped with the music player. Tap one to add it to the music or take it out.
   _zoneName(z) {
-    return z.name || this._name(z.entity).replace(/^play on\s+/i, '').replace(/^(.+?) \1$/i, '$1');
+    return z.name || this._name(z.entity).replace(/^(.+?) \1$/i, '$1');
   }
 
   _zoneOn(z) {
     const w = this._zoneWant && this._zoneWant[z.entity];
     if (w && Date.now() < w.until) return w.on;
-    return this._on(z.entity);
+    if (z.entity === this._spotify) return true;
+    const p = this._sp();
+    return !!(p && (p.attributes.group_members || []).includes(z.entity));
   }
 
   _paintZones() {
@@ -1154,7 +1157,7 @@ class CalmPanel extends HTMLElement {
     const btn = this.$('.zone-btn');
     btn.hidden = !zs.length;
     const on = zs.filter((z) => this._zoneOn(z)).map((z) => this._zoneName(z));
-    this.$('.zone').textContent = on.length ? on.join(' + ') : 'None';
+    this.$('.zone').textContent = on.length ? on.join(' + ') : this._zoneName({ entity: this._spotify || '' });
     if (this._popOpen === 'zone' || !this.$('#zrow').children.length) {
       this.$('#zrow').innerHTML = zs.map((z) => `<button class="zbtn${this._zoneOn(z) ? ' on' : ''}" data-zone="${esc(z.entity)}" aria-pressed="${this._zoneOn(z)}">${esc(this._zoneName(z))}</button>`).join('');
     }
@@ -1162,11 +1165,13 @@ class CalmPanel extends HTMLElement {
 
   _toggleZone(id) {
     const z = (this._zones || []).find((x) => x.entity === id); if (!z) return;
+    if (id === this._spotify) return this._toast(`Music always plays on ${this._zoneName(z)}`);
     const on = !this._zoneOn(z);
     this._zoneWant = this._zoneWant || {};
     this._zoneWant[id] = { on, until: Date.now() + 8000 };
     this._volTouch();
-    this._call('switch', on ? 'turn_on' : 'turn_off', { entity_id: id });
+    if (on) this._call('media_player', 'join', { entity_id: this._spotify, group_members: [id] });
+    else this._call('media_player', 'unjoin', { entity_id: id });
     this._paintZones();
   }
 

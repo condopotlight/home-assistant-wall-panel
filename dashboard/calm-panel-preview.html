@@ -51,9 +51,9 @@ const states = Object.fromEntries([
   ['switch.tp_link_smart_plug_73d0_gazebo_fan', { state: 'off', last_updated: now(), attributes: { friendly_name: 'Gazebo Fan' } }],
   ['weather.toronto_forecast', { state: 'snowy', last_updated: now(), attributes: { temperature: -2, friendly_name: 'Toronto' } }],
   ['climate.nest_thermostat', { state: 'heat', last_updated: now(), attributes: { current_temperature: 19.8, temperature: 21.5, hvac_action: 'heating', friendly_name: 'Nest' } }],
-  ['media_player.spotify_ali', { state: 'playing', last_updated: now(), attributes: { friendly_name: 'Spotify', media_title: 'Song title', media_artist: 'Artist name', source: 'Living room', volume_level: 0.45, entity_picture: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#ff5fa2"/><stop offset="1" stop-color="#3d6bff"/></linearGradient></defs><rect width="10" height="10" fill="url(#g)"/></svg>') } }],
-  ['switch.play_on_house_speakers', { state: 'on', last_updated: now(), attributes: { friendly_name: 'Play on House Speakers' } }],
-  ['switch.play_on_living_room', { state: 'off', last_updated: now(), attributes: { friendly_name: 'Play on Living Room' } }],
+  ['media_player.spotify_ali', { state: 'playing', last_updated: now(), attributes: { friendly_name: 'Spotify', media_title: 'Song title', media_artist: 'Artist name', source: 'Living room', volume_level: 0.45, group_members: ['media_player.spotify_ali'], entity_picture: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#ff5fa2"/><stop offset="1" stop-color="#3d6bff"/></linearGradient></defs><rect width="10" height="10" fill="url(#g)"/></svg>') } }],
+  ['media_player.tv_surround', { state: 'idle', last_updated: now(), attributes: { friendly_name: 'TV Surround' } }],
+  ['media_player.outside_speakers', { state: 'idle', last_updated: now(), attributes: { friendly_name: 'Outside Speakers' } }],
   ['camera.deck', { state: 'idle', last_updated: now(), attributes: { friendly_name: 'Deck', access_token: 'x' } }],
   ['camera.front_door', { state: 'idle', last_updated: now(), attributes: { friendly_name: 'Front Door', access_token: 'x' } }],
   ['binary_sensor.front_door_visitor', { state: 'off', last_updated: now(), attributes: { friendly_name: 'Visitor' } }],
@@ -76,6 +76,7 @@ const hass = {
   states,
   areas: { lr: { name: 'Living Room' }, k: { name: 'Kitchen' }, d: { name: 'Dining Room' }, o: { name: 'Office' }, f: { name: 'Front Foyer' }, s: { name: 'Stairs' } },
   entities: {
+    'media_player.spotify_ali': { platform: 'sonos' }, 'media_player.tv_surround': { platform: 'sonos' }, 'media_player.outside_speakers': { platform: 'sonos' },
     'light.living_room_living_room_main_lights': area('lr'), 'light.kitchen_kitchen_main_lights': area('k'),
     'light.kitchen_kitchen_island_multilights': area('k'), 'light.kitchen_kitchen_island_single': area('k'),
     'light.dining_room_dining_room_main_lights': area('d'), 'light.office_office_main_lights': area('o'),
@@ -102,6 +103,8 @@ const hass = {
       if (service === 'toggle') set(id, { state: s.state === 'on' ? 'off' : 'on' }, { brightness: s.state === 'on' ? null : (s.attributes.brightness || 255) });
       if (service === 'media_play_pause') set(id, { state: s.state === 'playing' ? 'paused' : 'playing' });
       if (service === 'media_next_track' || service === 'media_previous_track') { track = (track + (service === 'media_next_track' ? 1 : 3)) % 4; set(id, { state: 'playing' }, { media_title: songs[track] }); }
+      if (service === 'join') set(id, {}, { group_members: [...new Set([].concat(s.attributes.group_members || [id], d.group_members))] });
+      if (service === 'unjoin') { const m = states['media_player.spotify_ali']; set('media_player.spotify_ali', {}, { group_members: (m.attributes.group_members || []).filter((x) => x !== id) }); }
       if (service === 'set_temperature') set(id, {}, { temperature: d.temperature });
       if (service === 'volume_set') set(id, {}, { volume_level: d.volume_level });
       if (service === 'play_media') set(id, { state: 'playing' }, { media_title: 'Playing ' + d.media_content_id });
