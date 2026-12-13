@@ -33,7 +33,7 @@
  *   panel_token: "..."   Home Panel's API token, so the screen can dim at night (panel_api, night_dim)
  *   chime: true          soft chime on the tablet when the doorbell rings
  */
-const CP_VERSION = '2.2.0';
+const CP_VERSION = '2.3.0';
 
 const CP_DEFAULTS = {
   weather: 'weather.toronto_forecast',
@@ -242,6 +242,9 @@ svg{display:block}
 .allcams{flex:1;min-height:0;display:grid;gap:14px;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr))}
 .allcams .cam.bell{grid-column:span 3;grid-row:span 2}
 .allcams.zoom .cam:not(.big){display:none}
+.allcams .cam.big{grid-column:1/-1;grid-row:1/-1}
+.poster{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;transition:opacity .5s}
+.poster:not([src]){display:none}
 .zvols{display:grid;gap:14px}
 .zv{border-radius:22px;border:1.5px solid rgba(255,255,255,.09);background:rgba(255,255,255,.045);padding:12px 14px;display:flex;flex-direction:column;gap:10px}
 .zv.on{border-color:#2BD681}
@@ -299,7 +302,7 @@ class CalmPanel extends HTMLElement {
     const first = !this._hass;
     this._hass = hass;
     if (!this._root) this._init();
-    if (first) { this._discover(); this._loadPlaylists(); this._loadHistory(); }
+    if (first) { this._discover(); this._loadPlaylists(); this._loadHistory(); setTimeout(() => this._warmSnaps(), 3000); }
     this._update();
   }
 
@@ -433,7 +436,7 @@ class CalmPanel extends HTMLElement {
     window.addEventListener('resize', this._fitBound = () => this._fit());
     this._tick();
     this._clockT = setInterval(() => this._tick(), 1000);
-    this._histT = setInterval(() => this._loadHistory(), 5 * 60 * 1000);
+    this._histT = setInterval(() => { this._loadHistory(); this._warmSnaps(); }, 5 * 60 * 1000);
     this._lastTouch = Date.now();
     this._snowShown = null;
     this._syncSnow();
@@ -1091,17 +1094,61 @@ class CalmPanel extends HTMLElement {
     this._playerReq = window.loadCardHelpers().then((h) => h.createCardElement({ type: 'picture-entity', entity: any, camera_view: 'live' })).catch(() => {});
   }
 
+  // Big live views use the camera's sharp main stream (Reolink "_clear") when it is turned on.
+  _liveId(id) {
+    const c = id.replace(/_fluent$/, '_clear');
+    return c !== id && this._ok(c) ? c : id;
+  }
+
+  // The last picture of the camera shows right away, on top, and fades out once the video plays.
   _mountLive(box, id) {
     const s = this._st(id);
+    clearInterval(box._watch);
     box.innerHTML = '';
     if (!s) return;
+    const lid = this._liveId(id), ls = this._st(lid);
     if (customElements.get('ha-camera-stream')) {
       const el = document.createElement('ha-camera-stream');
-      el.hass = this._hass; el.stateObj = s; el.muted = true; el.controls = false; el.fitMode = 'cover';
+      el.hass = this._hass; el.stateObj = ls; el.muted = true; el.controls = false; el.fitMode = 'cover';
       box.appendChild(el);
     } else {
-      box.innerHTML = `<img alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" onerror="this.style.visibility='hidden'" src="/api/camera_proxy_stream/${esc(id)}?token=${esc(s.attributes.access_token || '')}">`;
+      box.innerHTML = `<img alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" onerror="this.style.visibility='hidden'" src="/api/camera_proxy_stream/${esc(lid)}?token=${esc(ls.attributes.access_token || '')}">`;
     }
+    const poster = document.createElement('img');
+    poster.className = 'poster'; poster.alt = ''; poster.dataset.snap = id;
+    if (this._snaps && this._snaps[id]) poster.src = this._snaps[id];
+    box.appendChild(poster);
+    this._fetchSnap(id);
+    const playing = (root) => { for (const e of root.querySelectorAll('*')) { if ((e.localName === 'video' && e.readyState >= 2) || (e.localName === 'img' && !e.classList.contains('poster') && e.naturalWidth)) return true; if (e.shadowRoot && playing(e.shadowRoot)) return true; } return false; };
+    let n = 0;
+    box._watch = setInterval(() => {
+      if (!box.isConnected || ++n > 120) return clearInterval(box._watch);
+      if (playing(box)) { poster.style.opacity = '0'; clearInterval(box._watch); }
+    }, 250);
+  }
+
+  // Keep the newest picture of each camera so a screen can show it instantly next time.
+  _fetchSnap(id) {
+    this._snaps = this._snaps || {}; this._snapBusy = this._snapBusy || {};
+    const s = this._st(id);
+    if (!s || this._snapBusy[id]) return;
+    this._snapBusy[id] = true;
+    fetch(`/api/camera_proxy/${id}?width=640&token=${s.attributes.access_token || ''}`)
+      .then((r) => (r.ok ? r.blob() : null))
+      .then((b) => {
+        if (!b || !b.size) return;
+        const old = this._snaps[id];
+        this._snaps[id] = URL.createObjectURL(b);
+        this.$$(`img[data-snap="${id}"]`).forEach((im) => { im.src = this._snaps[id]; im.style.visibility = ''; });
+        if (old) setTimeout(() => URL.revokeObjectURL(old), 2000);
+      })
+      .catch(() => {})
+      .finally(() => { this._snapBusy[id] = false; });
+  }
+
+  _warmSnaps() {
+    const ids = (this._allCams || []).concat(this._cameras || []);
+    ids.filter((x, i) => ids.indexOf(x) === i).forEach((id) => this._fetchSnap(id));
   }
 
   _mountLives(root) {
@@ -1111,8 +1158,10 @@ class CalmPanel extends HTMLElement {
   // Small tiles show a picture that refreshes every few seconds (lighter for the tablet); the doorbell and
   // an enlarged camera show live video.
   _camSnap(id) {
-    const s = this._st(id); if (!s) return '';
-    return `<img alt="" data-snap="${esc(id)}" onerror="this.style.visibility='hidden'" onload="this.style.visibility='visible'" src="/api/camera_proxy/${esc(id)}?width=640&token=${esc(s.attributes.access_token || '')}&t=${Date.now()}">`;
+    if (!this._st(id)) return '';
+    const c = this._snaps && this._snaps[id];
+    setTimeout(() => this._fetchSnap(id), 0);
+    return `<img alt="" data-snap="${esc(id)}" style="${c ? '' : 'visibility:hidden'}" onerror="this.style.visibility='hidden'" ${c ? `src="${c}"` : ''}>`;
   }
 
   _camsHtml() {
@@ -1391,17 +1440,9 @@ class CalmPanel extends HTMLElement {
     }
     this._syncDim();
     if (this._screen === 'cams' && d.getSeconds() % 3 === 0) {
-      // Cameras can take several seconds to hand over a picture: load the next one in the background and
-      // swap it in when it arrives, so a slow camera never shows a blank tile.
-      this.$$('img[data-snap]').forEach((im) => {
-        const s = this._st(im.dataset.snap);
-        if (!s || im._loading || !im.complete) return;
-        const n = new Image();
-        im._loading = true;
-        n.onload = () => { im._loading = false; im.src = n.src; };
-        n.onerror = () => { im._loading = false; };
-        n.src = `/api/camera_proxy/${im.dataset.snap}?width=640&token=${s.attributes.access_token || ''}&t=${Date.now()}`;
-      });
+      // Cameras can take several seconds to hand over a picture: each one is fetched in the background
+      // and swapped in when it arrives, so a tile always shows its last picture, never a blank.
+      this.$$('img[data-snap]:not(.poster)').forEach((im) => this._fetchSnap(im.dataset.snap));
     }
     if (d.getSeconds() === 0 || this._snowShown == null) this._syncSnow();
     this.$('.pile').style.transform = `scale(${this._drift(d).toFixed(3)})`;
