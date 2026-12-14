@@ -34,7 +34,11 @@ set -x
 sleep 8
 xset s off; xset s noblank; xset -dpms
 # The monitors are mounted upside down behind the mirrors: turn the picture over.
-for o in \$(xrandr | awk '/ connected/{print \$1}'); do xrandr --output \$o --rotate $ROTATE; done
+for o in \$(xrandr | awk '/ connected/{print \$1}'); do
+  xrandr --output \$o --rotate $ROTATE
+  # Send true black (full range). With limited range, black shows as dark grey.
+  xrandr --output \$o --set "Broadcast RGB" "Full" 2>/dev/null || true
+done
 sleep 2
 unclutter -idle 0.5 -root &
 BROWSER=\$(command -v chromium || command -v chromium-browser)
