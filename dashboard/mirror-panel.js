@@ -81,7 +81,10 @@ class MirrorPanel extends HTMLElement {
   }
 
   set hass(hass) {
-    const first = !this._hass;
+    const ids = (this._config.calendars || []).map((x) => (typeof x === 'string' ? x : x.entity));
+    const have = ids.filter((id) => hass.states[id]).join();
+    const first = !this._hass || have !== this._calHave;
+    this._calHave = have;
     this._hass = hass;
     if (!this._root) return;
     if (first) this._loadEvents();
@@ -284,7 +287,8 @@ class MirrorPanel extends HTMLElement {
     const box = this.$('.events');
     if (!box) return;
     const c = this._config, now = new Date();
-    if (!c.calendars || !c.calendars.length) { box.innerHTML = '<div class="empty">Calendar not connected yet</div>'; return; }
+    const ids = (c.calendars || []).map((x) => (typeof x === 'string' ? x : x.entity));
+    if (!ids.length || (this._hass && !ids.some((id) => this._hass.states[id]))) { box.innerHTML = '<div class="empty">Calendar not connected yet</div>'; return; }
     if (this._events == null) { box.innerHTML = ''; return; }
     const max = c.layout === 'strip' ? 7 : 4;
     const left = this._events.filter((e) => e.allDay || e.end > now).slice(0, max);
