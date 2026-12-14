@@ -35,7 +35,7 @@
  *   music_assistant: <config entry id>   for song search (default: found by itself; needed if the tablet's user isn't an admin)
  *   search_player: media_player.house_speakers   Music Assistant's copy of the music player (default: same name)
  */
-const CP_VERSION = '2.7.2';
+const CP_VERSION = '2.7.3';
 
 const CP_DEFAULTS = {
   weather: 'weather.toronto_forecast',
@@ -589,9 +589,28 @@ class CalmPanel extends HTMLElement {
       if (this._popOpen && !e.target.closest('.pop,[data-pop]')) this._popClose();
     });
     this.$$('.circle').forEach((el) => this._wireCircle(el));
+    // Fast taps: a button acts when the finger lifts, even if it slid a little on the way.
+    // (Android drops the click when a finger moves more than a few pixels, so taps needed 2-3 tries.)
+    let tp = null;
+    r.addEventListener('pointerdown', (e) => {
+      const btn = !this._swallow && !this._idle && e.isPrimary && e.target.closest('button');
+      tp = btn && !btn.classList.contains('circle') ? { b: btn, x: e.clientX, y: e.clientY, id: e.pointerId } : null;
+    }, true);
+    r.addEventListener('pointerup', (e) => {
+      const t = tp; tp = null;
+      if (!t || e.pointerId !== t.id || this._swallow) return;
+      if (Math.hypot(e.clientX - t.x, e.clientY - t.y) / (this._scale || 1) > 30) return; // that was a swipe, not a tap
+      this._tapped = { b: t.b, at: Date.now() };
+      this._act(t.b);
+    }, true);
+    r.addEventListener('pointercancel', () => { tp = null; }, true);
     r.addEventListener('click', (e) => {
       const t = e.target.closest('button');
       if (!t || !r.contains(t)) return;
+      if (this._tapped && this._tapped.b === t && Date.now() - this._tapped.at < 1000) { this._tapped = null; return; } // already done on lift
+      this._act(t);
+    });
+    this._act = (t) => {
       if (t.dataset.open) return this._open(t.dataset.open);
       if (t.hasAttribute('data-goidle')) { this._popClose(); return this._setIdle(true); }
       if (t.dataset.pop) return this._popToggle(t.dataset.pop);
@@ -611,7 +630,7 @@ class CalmPanel extends HTMLElement {
       if (t.classList.contains('sclear')) { const i = this.$('.sbox input'); i.value = ''; i.focus(); return this._searchRun(''); }
       if (t.dataset.stype) { this._sType = t.dataset.stype; return this._searchRun(this.$('.sbox input').value, true); }
       if (t.dataset.sres != null) return this._searchPlay(+t.dataset.sres);
-    });
+    };
     this._wireSearch();
     this._wireSwipe(this.$('.spot'));
     this._wireCornerSwipe(r);
