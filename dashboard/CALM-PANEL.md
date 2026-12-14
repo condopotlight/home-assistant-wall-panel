@@ -75,4 +75,6 @@ Spotify Connect device or speaker group to play on).
 | `snow` | `auto` = December and January only; `true`/`false` to force | auto |
 | `room_of` | Moves a light into another room on the Big lights screen, e.g. the stairs into the foyer | none |
 | `theme` | Starting colours: irish, midnight, plum, ember, berry, graphite. Swipe from the top-right corner towards the bottom-left to pick on the tablet | irish |
+| `music_assistant` | Music Assistant's config entry id, for the Search button on the music screen. Found by itself when the tablet's user is an admin | found by itself |
+| `search_player` | Music Assistant player that plays search results | the one named like `player` |
 | `kiosk` | Hides Home Assistant's top bar and sidebar on this dashboard. Add `?kiosk=off` to the address to get them back | true |

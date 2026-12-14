@@ -52,6 +52,7 @@ const states = Object.fromEntries([
   ['weather.toronto_forecast', { state: 'snowy', last_updated: now(), attributes: { temperature: -2, friendly_name: 'Toronto' } }],
   ['climate.nest_thermostat', { state: 'heat', last_updated: now(), attributes: { current_temperature: 19.8, temperature: 21.5, hvac_action: 'heating', friendly_name: 'Nest' } }],
   ['media_player.spotify_ali', { state: 'playing', last_updated: now(), attributes: { friendly_name: 'Spotify', media_title: 'Song title', media_artist: 'Artist name', source: 'Living room', volume_level: 0.45, group_members: ['media_player.spotify_ali'], entity_picture: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#ff5fa2"/><stop offset="1" stop-color="#3d6bff"/></linearGradient></defs><rect width="10" height="10" fill="url(#g)"/></svg>') } }],
+  ['media_player.house_ma', { state: 'idle', last_updated: now(), attributes: { friendly_name: 'Spotify' } }],
   ['media_player.tv_surround', { state: 'idle', last_updated: now(), attributes: { friendly_name: 'TV Surround', volume_level: 0.3 } }],
   ['media_player.outside_speakers', { state: 'idle', last_updated: now(), attributes: { friendly_name: 'Outside Speakers', volume_level: 0.6 } }],
   ...['backyard_left', 'side', 'front_left', 'front_right', 'ac_side'].map((n) => ['camera.' + n, { state: 'idle', last_updated: now(), attributes: { friendly_name: n.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()), access_token: 'x' } }]),
@@ -77,7 +78,7 @@ const hass = {
   states,
   areas: { lr: { name: 'Living Room' }, k: { name: 'Kitchen' }, d: { name: 'Dining Room' }, o: { name: 'Office' }, f: { name: 'Front Foyer' }, s: { name: 'Stairs' } },
   entities: {
-    'media_player.spotify_ali': { platform: 'sonos' }, 'media_player.tv_surround': { platform: 'sonos' }, 'media_player.outside_speakers': { platform: 'sonos' },
+    'media_player.spotify_ali': { platform: 'sonos' }, 'media_player.house_ma': { platform: 'music_assistant' }, 'media_player.tv_surround': { platform: 'sonos' }, 'media_player.outside_speakers': { platform: 'sonos' },
     'light.living_room_living_room_main_lights': area('lr'), 'light.kitchen_kitchen_main_lights': area('k'),
     'light.kitchen_kitchen_island_multilights': area('k'), 'light.kitchen_kitchen_island_single': area('k'),
     'light.dining_room_dining_room_main_lights': area('d'), 'light.office_office_main_lights': area('o'),
@@ -114,6 +115,13 @@ const hass = {
     setTimeout(push, 150);
   },
   callWS: async (msg) => {
+    if (msg.type === 'config_entries/get') return [{ entry_id: 'ma1', state: 'loaded' }];
+    if (msg.type === 'call_service' && msg.service === 'search') {
+      await new Promise((r) => setTimeout(r, 300));
+      const t = msg.service_data.media_type[0], q = msg.service_data.name;
+      const art = (i) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="hsl(${i * 47},45%,40%)"/></svg>`);
+      return { response: { [t + 's']: Array.from({ length: q.length > 2 ? 8 : 3 }, (_, i) => ({ media_type: t, uri: `spotify://${t}/${i}`, name: `${q} ${['', 'Remix', 'Live', 'Acoustic', 'Edit', 'Extended', 'Dub', 'Reprise'][i]}`.trim(), image: art(i), artists: [{ name: 'RÜFÜS DU SOL' }], owner: 'Spotify' })) } };
+    }
     if (msg.type === 'media_player/browse_media' && !msg.media_content_id) return { children: [{ title: 'Playlists', media_content_id: 'spotify://x/current_user_playlists', media_content_type: 'current_user_playlists' }] };
     if (msg.type === 'media_player/browse_media') return { children: ['Morning', 'Dinner', 'Focus', 'Workout', 'Sunday'].map((n, i) => ({ title: n, media_content_id: 'spotify:playlist:' + i, media_content_type: 'playlist' })) };
     throw new Error('not in preview');

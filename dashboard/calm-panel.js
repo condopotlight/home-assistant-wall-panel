@@ -32,8 +32,10 @@
  *   zones: [media_player.tv_surround, ...]   speakers that can join the music (default: every Sonos player)
  *   panel_token: "..."   Home Panel's API token, so the screen can dim at night (panel_api, night_dim)
  *   chime: true          soft chime on the tablet when the doorbell rings
+ *   music_assistant: <config entry id>   for song search (default: found by itself; needed if the tablet's user isn't an admin)
+ *   search_player: media_player.house_speakers   Music Assistant's copy of the music player (default: same name)
  */
-const CP_VERSION = '2.6.0';
+const CP_VERSION = '2.7.0';
 
 const CP_DEFAULTS = {
   weather: 'weather.toronto_forecast',
@@ -68,6 +70,8 @@ const CP_DEFAULTS = {
   panel_token: '',
   night_dim: 3,            // screen brightness % while the idle clock shows at night
   chime: true,
+  music_assistant: null,   // Music Assistant config entry, for song search on the music screen
+  search_player: null,     // Music Assistant player that plays search results (default: the one named like the music player)
   room_of: null,           // move a light to another room on the Big lights screen, e.g. { light.stairs: Front Foyer }
   theme: 'irish',          // colours: irish, midnight, plum, ember, berry, graphite (swipe from the top-right corner to change)
   wake_sensor: null,       // a motion/presence sensor (or a list): when it turns on, the idle clock goes away
@@ -109,6 +113,7 @@ const ICON = {
   heart: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20.5s-7.5-4.6-9.3-9.3C1.5 8 3.6 4.5 7 4.5c2 0 3.5 1.2 5 3 1.5-1.8 3-3 5-3 3.4 0 5.5 3.5 4.3 6.7-1.8 4.7-9.3 9.3-9.3 9.3z"/></svg>',
   wave: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 9c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M2 15c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"/></svg>',
   cam: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5l13-3.5 1.6 6L4.6 13.5z"/><path d="M17.2 8.6l3.3-.9M8 12.4l1.2 4.1M5 19.5h5.6l-1.4-3"/><circle cx="7" cy="8.8" r=".8"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
   close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
 };
 
@@ -287,6 +292,22 @@ svg{display:block}
 .zbtn.on{border-color:var(--accent);background:var(--deep)}
 .kobet{display:flex;align-items:baseline;gap:10px;font-size:40px;font-weight:600;font-variant-numeric:tabular-nums;margin-right:8px}
 .kobet span{font-size:16px;font-weight:600;color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+.msearch{position:absolute;inset:0;z-index:3;background:var(--bg);padding:36px 48px 40px;display:flex;flex-direction:column;gap:22px;transition:opacity .2s}
+.msearch.hidden{opacity:0;pointer-events:none}
+.sbox{flex:1;min-width:0;height:72px;display:flex;align-items:center;gap:14px;padding:0 24px;border-radius:36px;background:rgba(255,255,255,.07);border:1.5px solid rgba(var(--accent-rgb),.5)}
+.sbox svg{width:28px;height:28px;flex:none;color:var(--muted)}
+.sbox input{flex:1;min-width:0;height:100%;background:none;border:0;outline:0;color:inherit;font:inherit;font-size:26px}
+.sbox input::placeholder{color:var(--muted)}
+.sbox input::-webkit-search-cancel-button{display:none;-webkit-appearance:none}
+.sclear{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.08);flex:none}
+.sclear svg{width:20px;height:20px;color:inherit}
+.stypes{display:flex;gap:12px;flex:none}
+.stype{height:56px;padding:0 26px;border-radius:28px;border:1.5px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);font-size:18px;font-weight:700}
+.stype.on{border-color:var(--accent);background:var(--deep)}
+.sres{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:16px}
+.sres .empty{grid-column:1/-1;grid-row:1/-1}
+.sres .pl .plsub{font-size:14px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:-6px}
+.sres .pl.round .plart{border-radius:50%;aspect-ratio:1;width:auto;align-self:center}
 .themes{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;width:900px;padding:28px 30px;border-radius:30px;background:var(--panel);
   border:1.5px solid rgba(255,255,255,.12);box-shadow:0 30px 80px rgba(0,0,0,.6);transition:opacity .25s}
 .themes.hidden{opacity:0;pointer-events:none}
@@ -468,6 +489,12 @@ class CalmPanel extends HTMLElement {
   </div>
 </div>
 <div class="screen hidden" data-screen="detail"><div class="detail"></div></div>
+<div class="msearch hidden" role="dialog" aria-label="Search Spotify">
+  <div class="dhead"><button class="backb sback" aria-label="Back to music">${ICON.back}</button>
+    <label class="sbox">${ICON.search}<input type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Songs, artists, albums or playlists"><button class="sclear" aria-label="Clear">${ICON.close}</button></label></div>
+  <div class="stypes">${[['track', 'Songs'], ['artist', 'Artists'], ['album', 'Albums'], ['playlist', 'Playlists']].map(([k, n]) => `<button class="stype" data-stype="${k}">${n}</button>`).join('')}</div>
+  <div class="sres"></div>
+</div>
 <div class="idle hidden" aria-hidden="true"><div class="hand h"></div><div class="hand m"></div></div>
 <div class="ring hidden" role="dialog" aria-label="Doorbell">
   <div class="live" data-ringlive></div>
@@ -567,10 +594,15 @@ class CalmPanel extends HTMLElement {
       if (t.dataset.vstep) return this._volStep(+t.dataset.vstep);
       if (t.dataset.zstep) return this._zoneStep(t.dataset.zid, +t.dataset.zstep);
       if (t.dataset.skip) return this._skip(+t.dataset.skip);
+      if (t.classList.contains('sback')) return this._searchOpen(false);
       if (t.classList.contains('backb')) return this._open(this._screen === 'room' ? 'big' : 'home');
       if (t.classList.contains('ring-close')) return this._ring(false);
       if (t.dataset.act) return this._detailAction(t);
+      if (t.classList.contains('sclear')) { const i = this.$('.sbox input'); i.value = ''; i.focus(); return this._searchRun(''); }
+      if (t.dataset.stype) { this._sType = t.dataset.stype; return this._searchRun(this.$('.sbox input').value, true); }
+      if (t.dataset.sres != null) return this._searchPlay(+t.dataset.sres);
     });
+    this._wireSearch();
     this._wireSwipe(this.$('.spot'));
     this._wireCornerSwipe(r);
     this._wireCamSwipe(this.$('.camsbtn'));
@@ -1086,6 +1118,7 @@ class CalmPanel extends HTMLElement {
       }
     }
     this._popClose();
+    if (which !== 'spot') this._searchOpen(false);
     if (which !== this._screen) this._camBig = null;
     this._screen = which;
     this.$('.pile').style.opacity = which === 'home' ? '' : '0'; // keep the drift off the busy screens
@@ -1347,7 +1380,7 @@ class CalmPanel extends HTMLElement {
     const pls = (this._playlists || []).map((p, i) => `<button class="pl${a.media_playlist === p.name ? ' active' : ''}" data-act="pl" data-i="${i}">
         <span class="plart${p.image ? ' has-img' : ''}" style="background-color:${tints[i % 5]};${p.image ? `background-image:url('${esc(p.image)}')` : ''}">${ICON.note}</span>
         <span class="plname">${esc(p.name)}</span></button>`).join('') || '<div class="empty" style="grid-column:1/-1">Your playlists will show here</div>';
-    return this._head('Music', 'Spotify', `<div class="nowpill"><div class="t"><div style="font-size:17px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a.media_title || 'Nothing playing')}</div><div style="font-size:14px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a.media_artist || '')}</div></div>
+    return this._head('Music', 'Spotify', `<button class="pill" data-act="search">${ICON.search}Search</button><div class="nowpill"><div class="t"><div style="font-size:17px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a.media_title || 'Nothing playing')}</div><div style="font-size:14px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a.media_artist || '')}</div></div>
         <button class="pp" data-pp aria-label="${playing ? 'Pause' : 'Play'}">${playing ? ICON.pause : ICON.play}</button>
         <button class="rb" data-skip="1" aria-label="Next">${ICON.next}</button></div>`) + `
       <div class="feat">${sc}</div>
@@ -1391,11 +1424,121 @@ class CalmPanel extends HTMLElement {
     else if (a === 'all') {
       const ids = this._groupList('big_lights').filter((i) => this._ok(i));
       if (ids.length) { if (t.dataset.v === 'on') this._turnOnRemembered(ids); else this._call('light', 'turn_off', { entity_id: ids }); }
-    } else if (a === 'pl') {
+    } else if (a === 'search') this._searchOpen(true);
+    else if (a === 'pl') {
       const p = (this._playlists || [])[+t.dataset.i];
       if (p && p.missing) this._toast(`Couldn’t find “${p.name}” in your Spotify playlists`);
       else if (p) this._playPlaylist(p);
     }
+  }
+
+  // ------------------------------------------------------------ search (Music Assistant)
+
+  _wireSearch() {
+    const inp = this.$('.sbox input');
+    inp.addEventListener('input', () => {
+      this._lastTouch = Date.now();
+      clearTimeout(this._sDeb);
+      this._sDeb = setTimeout(() => this._searchRun(inp.value), 450);
+    });
+    inp.addEventListener('keydown', (e) => {
+      this._lastTouch = Date.now();
+      if (e.key === 'Enter') { clearTimeout(this._sDeb); this._searchRun(inp.value, true); inp.blur(); }
+    });
+    // the 30 s trip home waits while the keyboard is up
+    inp.addEventListener('focus', () => { this._sFocus = true; });
+    inp.addEventListener('blur', () => { this._sFocus = false; this._lastTouch = Date.now(); });
+  }
+
+  _searchOpen(v) {
+    const box = this.$('.msearch');
+    if (!box) return;
+    if (!!v === !box.classList.contains('hidden')) return;
+    box.classList.toggle('hidden', !v);
+    this._searching = !!v;
+    if (v) {
+      this._sType = this._sType || 'track';
+      const inp = this.$('.sbox input');
+      this._searchPaint();
+      setTimeout(() => inp.focus(), 60);
+    } else {
+      const inp = this.$('.sbox input');
+      if (inp) inp.blur();
+    }
+  }
+
+  async _maEntry() {
+    if (this._config.music_assistant) return this._config.music_assistant;
+    if (this._maId) return this._maId;
+    try {
+      const es = await this._hass.callWS({ type: 'config_entries/get', domain: 'music_assistant' });
+      const e = (es || []).find((x) => x.state === 'loaded') || (es || [])[0];
+      this._maId = e && e.entry_id;
+    } catch (e) { /* not an admin: set music_assistant in the card config */ }
+    return this._maId;
+  }
+
+  // Music Assistant's own copy of the music player (same name as the Sonos one).
+  _maPlayer() {
+    if (this._config.search_player) return this._config.search_player;
+    const h = this._hass, ents = h.entities || {};
+    const ma = Object.keys(ents).filter((i) => i.startsWith('media_player.') && ents[i].platform === 'music_assistant' && h.states[i]);
+    const want = this._name(this._spotify).toLowerCase();
+    return ma.find((i) => this._name(i).toLowerCase() === want) || ma[0] || null;
+  }
+
+  async _searchRun(q, now) {
+    q = String(q || '').trim();
+    this._sQuery = q;
+    if (!q) { this._sRes = null; this._sMsg = null; return this._searchPaint(); }
+    const type = this._sType || 'track', key = type + ':' + q;
+    if (!now && this._sKey === key) return;
+    this._sKey = key;
+    this._sMsg = 'Searching…'; this._searchPaint();
+    const entry = await this._maEntry();
+    if (!entry) { this._sMsg = 'Search needs Music Assistant'; this._sRes = null; return this._searchPaint(); }
+    try {
+      const r = await this._hass.callWS({ type: 'call_service', domain: 'music_assistant', service: 'search', return_response: true,
+        service_data: { config_entry_id: entry, name: q, media_type: [type], limit: 8 } });
+      if (this._sKey !== key) return; // a newer search is on its way
+      const res = (r && r.response) || {};
+      this._sRes = (res[type + 's'] || []).slice(0, 8);
+      this._sMsg = this._sRes.length ? null : `Nothing found for “${q}”`;
+    } catch (e) {
+      if (this._sKey !== key) return;
+      this._sRes = null; this._sMsg = 'Search didn’t work. Try again.';
+    }
+    this._searchPaint();
+  }
+
+  _searchPaint() {
+    const box = this.$('.msearch');
+    if (!box) return;
+    box.querySelectorAll('[data-stype]').forEach((b) => b.classList.toggle('on', b.dataset.stype === (this._sType || 'track')));
+    const tints = ['#7A3B5E', '#2E5A8C', '#8C5A2E', '#3B6E4F', '#5B4A8C'];
+    const res = this._sRes || [];
+    const by = (x) => (x.artists || []).map((a) => a.name).join(', ');
+    const img = (x) => x.image || (x.album && x.album.image) || '';
+    const sub = (x) => x.media_type === 'track' ? by(x) : x.media_type === 'album' ? by(x) : x.media_type === 'playlist' ? (x.owner || 'Playlist') : 'Artist';
+    const body = this._sMsg || !this._sQuery
+      ? `<div class="empty">${esc(this._sMsg || 'Type to search Spotify')}</div>`
+      : res.map((x, i) => `<button class="pl${x.media_type === 'artist' ? ' round' : ''}" data-sres="${i}">
+          <span class="plart${img(x) ? ' has-img' : ''}" style="background-color:${tints[i % 5]};${img(x) ? `background-image:url('${esc(img(x))}')` : ''}">${ICON.note}</span>
+          <span class="plname">${esc(x.name)}</span><span class="plsub">${esc(sub(x))}</span></button>`).join('');
+    box.querySelector('.sres').innerHTML = body;
+  }
+
+  _searchPlay(i) {
+    const x = (this._sRes || [])[i];
+    if (!x) return;
+    const ent = this._maPlayer();
+    if (!ent) return this._toast('Music Assistant player not found');
+    this._volTouch();
+    const data = { entity_id: ent, media_id: x.uri, media_type: x.media_type, enqueue: 'replace' };
+    if (x.media_type === 'track') data.radio_mode = true; // keeps going with similar songs after this one
+    this._hass.callService('music_assistant', 'play_media', data)
+      .catch((e) => this._toast((e && e.message) || 'That didn’t work'));
+    this._searchOpen(false);
   }
 
   // ------------------------------------------------------------ colours
@@ -1642,6 +1785,7 @@ class CalmPanel extends HTMLElement {
     if (idleS > 0 && !this._idle && !this._ringing && !watching && away > idleS * 1000) this._setIdle(true);
     const backS = +this._config.return_home_seconds;
     if (watching) this._paintKobeTimer();
+    if (this._sFocus) this._lastTouch = Date.now(); // typing a search counts as being here
     if (backS > 0 && !watching && away > backS * 1000 && !this._bar && !this._drag) {
       if (this._screen !== 'home') this._open('home', true);
       else if (this._popOpen) this._popClose();
