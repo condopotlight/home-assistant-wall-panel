@@ -14,6 +14,8 @@ HA="${HA:-http://10.0.0.101}"
 echo "== Installing helpers =="
 sudo apt-get update -qq
 sudo apt-get install -y -qq unclutter x11-xserver-utils >/dev/null
+echo "== Installing the Chromium browser (a few minutes) =="
+sudo apt-get install -y -qq chromium >/dev/null || sudo apt-get install -y -qq chromium-browser >/dev/null
 
 echo "== Desktop settings =="
 sudo raspi-config nonint do_wayland W1 || true   # X11
@@ -26,10 +28,13 @@ cat > ~/mirror/start.sh <<SCRIPT
 HIS="$HA/mirror-his/screen"
 HERS="$HA/mirror-hers/screen"
 export DISPLAY=:0
+exec >\$HOME/mirror/log.txt 2>&1
+set -x
 sleep 8
 xset s off; xset s noblank; xset -dpms
 unclutter -idle 0.5 -root &
 BROWSER=\$(command -v chromium || command -v chromium-browser)
+[ -z "\$BROWSER" ] && { echo "Chromium is not installed"; exit 1; }
 pkill -f mirror-profile- || true
 # Screens sorted by port: HDMI-1 (next to power) first.
 mapfile -t MONS < <(xrandr --listmonitors | awk 'NR>1 {print \$4, \$3}' | sort)
