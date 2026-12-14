@@ -111,6 +111,7 @@ const hass = {
       if (service === 'volume_set') set(id, {}, { volume_level: d.volume_level });
       if (service === 'play_media') set(id, { state: 'playing' }, { media_title: 'Playing ' + d.media_content_id });
     }
+    if (domain === 'music_assistant') { setTimeout(() => { set('media_player.house_ma', { state: 'playing' }, { media_title: '' }); push(); }, 1500); return; }
     if (domain === 'script') set('media_player.spotify_ali', { state: 'playing' }, { media_title: ids(d)[0].includes('ambien') ? 'Ambient track' : 'A liked song', source: 'Whole house' });
     setTimeout(push, 150);
   },

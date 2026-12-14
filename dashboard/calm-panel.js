@@ -35,7 +35,7 @@
  *   music_assistant: <config entry id>   for song search (default: found by itself; needed if the tablet's user isn't an admin)
  *   search_player: media_player.house_speakers   Music Assistant's copy of the music player (default: same name)
  */
-const CP_VERSION = '2.7.0';
+const CP_VERSION = '2.7.1';
 
 const CP_DEFAULTS = {
   weather: 'weather.toronto_forecast',
@@ -306,6 +306,15 @@ svg{display:block}
 .stype.on{border-color:var(--accent);background:var(--deep)}
 .sres{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:16px}
 .sres .empty{grid-column:1/-1;grid-row:1/-1}
+.spin{width:26px;height:26px;flex:none;border-radius:50%;border:3px solid rgba(255,255,255,.15);border-top-color:var(--accent);animation:cpspin .8s linear infinite;display:none}
+.sbox.busy .spin{display:block}
+.sres.busy{opacity:.45;transition:opacity .2s}
+.sres .pl{position:relative}
+.sres .pl.starting{border-color:var(--accent)}
+.sres .pl .startcov{position:absolute;inset:0;border-radius:22px;background:rgba(0,0,0,.6);display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-size:18px;font-weight:700}
+.sres .pl.starting .startcov{display:flex}
+.sres .pl .startcov .spin{display:block;width:40px;height:40px}
+@keyframes cpspin{to{transform:rotate(360deg)}}
 .sres .pl .plsub{font-size:14px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:-6px}
 .sres .pl.round .plart{border-radius:50%;aspect-ratio:1;width:auto;align-self:center}
 .themes{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;width:900px;padding:28px 30px;border-radius:30px;background:var(--panel);
@@ -352,6 +361,7 @@ class CalmPanel extends HTMLElement {
     if (!this._root) this._init();
     if (first) { this._discover(); this._loadPlaylists(); this._loadHistory(); setTimeout(() => this._warmSnaps(), 3000); }
     this._update();
+    this._searchWatch();
   }
 
   connectedCallback() { if (this._root) this._start(); }
@@ -491,7 +501,7 @@ class CalmPanel extends HTMLElement {
 <div class="screen hidden" data-screen="detail"><div class="detail"></div></div>
 <div class="msearch hidden" role="dialog" aria-label="Search Spotify">
   <div class="dhead"><button class="backb sback" aria-label="Back to music">${ICON.back}</button>
-    <label class="sbox">${ICON.search}<input type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Songs, artists, albums or playlists"><button class="sclear" aria-label="Clear">${ICON.close}</button></label></div>
+    <label class="sbox">${ICON.search}<input type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Songs, artists, albums or playlists"><span class="spin" aria-hidden="true"></span><button class="sclear" aria-label="Clear">${ICON.close}</button></label></div>
   <div class="stypes">${[['track', 'Songs'], ['artist', 'Artists'], ['album', 'Albums'], ['playlist', 'Playlists']].map(([k, n]) => `<button class="stype" data-stype="${k}">${n}</button>`).join('')}</div>
   <div class="sres"></div>
 </div>
@@ -1439,7 +1449,7 @@ class CalmPanel extends HTMLElement {
     inp.addEventListener('input', () => {
       this._lastTouch = Date.now();
       clearTimeout(this._sDeb);
-      this._sDeb = setTimeout(() => this._searchRun(inp.value), 450);
+      this._sDeb = setTimeout(() => this._searchRun(inp.value), 300);
     });
     inp.addEventListener('keydown', (e) => {
       this._lastTouch = Date.now();
@@ -1456,6 +1466,7 @@ class CalmPanel extends HTMLElement {
     if (!!v === !box.classList.contains('hidden')) return;
     box.classList.toggle('hidden', !v);
     this._searching = !!v;
+    if (!v && this._sStarting) this._searchStarted(false);
     if (v) {
       this._sType = this._sType || 'track';
       const inp = this.$('.sbox input');
@@ -1490,22 +1501,24 @@ class CalmPanel extends HTMLElement {
   async _searchRun(q, now) {
     q = String(q || '').trim();
     this._sQuery = q;
-    if (!q) { this._sRes = null; this._sMsg = null; return this._searchPaint(); }
+    if (!q) { this._sKey = null; this._sBusy = false; this._sRes = null; this._sMsg = null; return this._searchPaint(); }
     const type = this._sType || 'track', key = type + ':' + q;
     if (!now && this._sKey === key) return;
     this._sKey = key;
-    this._sMsg = 'Searching…'; this._searchPaint();
+    this._sBusy = true; if (!this._sRes || !this._sRes.length) this._sMsg = 'Searching…'; this._searchPaint();
     const entry = await this._maEntry();
-    if (!entry) { this._sMsg = 'Search needs Music Assistant'; this._sRes = null; return this._searchPaint(); }
+    if (!entry) { this._sBusy = false; this._sMsg = 'Search needs Music Assistant'; this._sRes = null; return this._searchPaint(); }
     try {
       const r = await this._hass.callWS({ type: 'call_service', domain: 'music_assistant', service: 'search', return_response: true,
         service_data: { config_entry_id: entry, name: q, media_type: [type], limit: 8 } });
       if (this._sKey !== key) return; // a newer search is on its way
+      this._sBusy = false;
       const res = (r && r.response) || {};
       this._sRes = (res[type + 's'] || []).slice(0, 8);
       this._sMsg = this._sRes.length ? null : `Nothing found for “${q}”`;
     } catch (e) {
       if (this._sKey !== key) return;
+      this._sBusy = false;
       this._sRes = null; this._sMsg = 'Search didn’t work. Try again.';
     }
     this._searchPaint();
@@ -1514,6 +1527,8 @@ class CalmPanel extends HTMLElement {
   _searchPaint() {
     const box = this.$('.msearch');
     if (!box) return;
+    box.querySelector('.sbox').classList.toggle('busy', !!this._sBusy);
+    box.querySelector('.sres').classList.toggle('busy', !!this._sBusy && !this._sMsg);
     box.querySelectorAll('[data-stype]').forEach((b) => b.classList.toggle('on', b.dataset.stype === (this._sType || 'track')));
     const tints = ['#7A3B5E', '#2E5A8C', '#8C5A2E', '#3B6E4F', '#5B4A8C'];
     const res = this._sRes || [];
@@ -1524,22 +1539,47 @@ class CalmPanel extends HTMLElement {
       ? `<div class="empty">${esc(this._sMsg || 'Type to search Spotify')}</div>`
       : res.map((x, i) => `<button class="pl${x.media_type === 'artist' ? ' round' : ''}" data-sres="${i}">
           <span class="plart${img(x) ? ' has-img' : ''}" style="background-color:${tints[i % 5]};${img(x) ? `background-image:url('${esc(img(x))}')` : ''}">${ICON.note}</span>
-          <span class="plname">${esc(x.name)}</span><span class="plsub">${esc(sub(x))}</span></button>`).join('');
+          <span class="plname">${esc(x.name)}</span><span class="plsub">${esc(sub(x))}</span>
+          <span class="startcov"><span class="spin"></span>Starting…</span></button>`).join('');
     box.querySelector('.sres').innerHTML = body;
   }
 
   _searchPlay(i) {
     const x = (this._sRes || [])[i];
-    if (!x) return;
+    if (!x || this._sStarting) return;
     const ent = this._maPlayer();
     if (!ent) return this._toast('Music Assistant player not found');
     this._volTouch();
+    const tile = this.$(`.sres [data-sres="${i}"]`);
+    if (tile) tile.classList.add('starting');
+    const before = this._st(ent);
+    this._sStarting = { ent, name: x.name, type: x.media_type, since: (before && before.last_updated) || '', tile };
+    clearTimeout(this._sStartT);
+    this._sStartT = setTimeout(() => this._searchStarted(true), 20000); // give up waiting; it may still start
     const data = { entity_id: ent, media_id: x.uri, media_type: x.media_type, enqueue: 'replace' };
     if (x.media_type === 'track') data.radio_mode = true; // keeps going with similar songs after this one
     this._hass.callService('music_assistant', 'play_media', data)
-      .catch((e) => this._toast((e && e.message) || 'That didn’t work'));
-    this._searchOpen(false);
+      .catch((e) => { this._searchStarted(false); this._toast((e && e.message) || 'That didn’t work'); });
   }
+
+  // "Starting…" stays on the tile until the speakers are actually playing it, then the search closes.
+  _searchWatch() {
+    const w = this._sStarting;
+    if (!w) return;
+    const s = this._st(w.ent);
+    if (!s || s.state !== 'playing' || s.last_updated === w.since) return;
+    const t = String(s.attributes.media_title || '').toLowerCase();
+    if (w.type !== 'track' || !t || t.includes(String(w.name).toLowerCase()) || String(w.name).toLowerCase().includes(t)) this._searchStarted(true);
+  }
+
+  _searchStarted(close) {
+    clearTimeout(this._sStartT);
+    const w = this._sStarting;
+    this._sStarting = null;
+    if (w && w.tile) w.tile.classList.remove('starting');
+    if (close && w) this._searchOpen(false);
+  }
+
 
   // ------------------------------------------------------------ colours
 
