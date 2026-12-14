@@ -10,6 +10,7 @@
 # Change the addresses in ~/mirror/start.sh if needed.
 set -e
 HA="${HA:-http://10.0.0.101}"
+ROTATE="${ROTATE:-inverted}"   # screens are mounted upside down; use normal to undo
 
 echo "== Installing helpers =="
 sudo apt-get update -qq
@@ -32,6 +33,9 @@ exec >\$HOME/mirror/log.txt 2>&1
 set -x
 sleep 8
 xset s off; xset s noblank; xset -dpms
+# The monitors are mounted upside down behind the mirrors: turn the picture over.
+for o in \$(xrandr | awk '/ connected/{print \$1}'); do xrandr --output \$o --rotate $ROTATE; done
+sleep 2
 unclutter -idle 0.5 -root &
 BROWSER=\$(command -v chromium || command -v chromium-browser)
 [ -z "\$BROWSER" ] && { echo "Chromium is not installed"; exit 1; }
