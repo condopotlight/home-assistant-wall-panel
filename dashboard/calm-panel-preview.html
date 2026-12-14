@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Calm Panel preview (sample data)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  .tools { position: fixed; left: 8px; bottom: 8px; z-index: 10; display: flex; gap: 6px; font: 12px system-ui, sans-serif; opacity: .55; }
+  .tools:hover { opacity: 1; }
+  .tools button { padding: 6px 10px; border-radius: 6px; border: 1px solid #355; background: #102a20; color: #cfe; cursor: pointer; }
+</style>
+</head>
+<body>
+<!--
+  Opens the card with made-up entities so you can try it in any browser, no Home Assistant needed.
+  Nothing here talks to your house. In HA the card uses your real entities.
+-->
+<calm-panel id="panel"></calm-panel>
+<div class="tools">
+  <button id="ring">Ring doorbell</button>
+  <button id="idle">Idle clock</button>
+  <button id="heat">Heating on/off</button>
+</div>
+<script src="./calm-panel.js"></script>
+<script>
+if (!customElements.get('calm-panel')) {
+  document.body.innerHTML = '<p style="color:#cfe;font:18px system-ui;padding:40px">calm-panel.js didn’t load. Keep this page in the same folder as calm-panel.js, or open calm-panel-preview-standalone.html instead.</p>';
+  throw new Error('calm-panel.js not found next to this page');
+}
+const now = () => new Date().toISOString();
+const L = (id, name, on, bri, color) => [id, { entity_id: id, state: on ? 'on' : 'off', last_updated: now(), attributes: {
+  friendly_name: name, brightness: on ? Math.round(bri * 2.55) : null,
+  supported_color_modes: color ? ['hs', 'color_temp'] : ['brightness'], rgb_color: color && on ? color : null } }];
+const states = Object.fromEntries([
+  L('light.living_room_living_room_cove_lights', 'Living Room Living Room Cove Lights', true, 60),
+  L('light.living_room_floor_lamp', 'Living Room Floor Lamp', true, 70, [255, 95, 162]),
+  L('light.beams', 'Beams', true, 80, [61, 107, 255]),
+  L('light.floor_leds', 'Floor LEDs', true, 70, [255, 95, 162]),
+  L('light.smart_led_strip', 'Smart LED Strip', false, 0, [61, 107, 255]),
+  L('light.front_foyer_front_foyer_front_accent', 'Front Foyer Front Foyer Front Accent', false, 0),
+  L('light.living_room_living_room_main_lights', 'Living Room Living Room Main Lights', true, 80),
+  L('light.kitchen_kitchen_main_lights', 'Kitchen Kitchen Main Lights', true, 100),
+  L('light.kitchen_kitchen_island_multilights', 'Kitchen Kitchen Island Multi-lights', false, 0),
+  L('light.kitchen_kitchen_island_single', 'Kitchen Kitchen Island Single', false, 0),
+  L('light.dining_room_dining_room_main_lights', 'Dining Room Dining Room Main Lights', false, 0),
+  L('light.office_office_main_lights', 'Office Office Main Lights', false, 0),
+  L('light.front_foyer_front_foyer_main_lights', 'Front Foyer Front Foyer Main Lights', true, 40),
+  L('light.stairs_stairs_main_lights', 'Stairs Stairs Main Lights', false, 0),
+  ['switch.tp_link_smart_plug_73d0_handrails_gazebo', { state: 'off', last_updated: now(), attributes: { friendly_name: 'Gazebo Handrails' } }],
+  ['switch.tp_link_smart_plug_73d0_gazebo_fan', { state: 'off', last_updated: now(), attributes: { friendly_name: 'Gazebo Fan' } }],
+  ['weather.toronto_forecast', { state: 'snowy', last_updated: now(), attributes: { temperature: -2, friendly_name: 'Toronto' } }],
+  ['climate.nest_thermostat', { state: 'heat', last_updated: now(), attributes: { current_temperature: 19.8, temperature: 21.5, hvac_action: 'heating', friendly_name: 'Nest' } }],
+  ['media_player.spotify_ali', { state: 'playing', last_updated: now(), attributes: { friendly_name: 'Spotify', media_title: 'Song title', media_artist: 'Artist name', source: 'Living room', volume_level: 0.45, group_members: ['media_player.spotify_ali'], entity_picture: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#ff5fa2"/><stop offset="1" stop-color="#3d6bff"/></linearGradient></defs><rect width="10" height="10" fill="url(#g)"/></svg>') } }],
+  ['media_player.house_ma', { state: 'idle', last_updated: now(), attributes: { friendly_name: 'Spotify' } }],
+  ['media_player.tv_surround', { state: 'idle', last_updated: now(), attributes: { friendly_name: 'TV Surround', volume_level: 0.3 } }],
+  ['media_player.outside_speakers', { state: 'idle', last_updated: now(), attributes: { friendly_name: 'Outside Speakers', volume_level: 0.6 } }],
+  ...['backyard_left', 'side', 'front_left', 'front_right', 'ac_side'].map((n) => ['camera.' + n, { state: 'idle', last_updated: now(), attributes: { friendly_name: n.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()), access_token: 'x' } }]),
+  ['camera.deck', { state: 'idle', last_updated: now(), attributes: { friendly_name: 'Deck', access_token: 'x' } }],
+  ['camera.front_door', { state: 'idle', last_updated: now(), attributes: { friendly_name: 'Front Door', access_token: 'x' } }],
+  ['binary_sensor.front_door_visitor', { state: 'off', last_updated: now(), attributes: { friendly_name: 'Visitor' } }],
+  ['script.ambience_whole_house', { state: 'off', last_updated: now(), attributes: { friendly_name: 'Ambience' } }],
+  ['script.liked_songs_whole_house', { state: 'off', last_updated: now(), attributes: { friendly_name: 'Liked Songs' } }],
+].map(([id, s]) => [id, Object.assign({ entity_id: id }, s)]));
+
+const songs = ['Song title', 'Next song', 'Another song', 'One more song'];
+let track = 0;
+const panel = document.getElementById('panel');
+panel.setConfig({ idle_seconds: 120, cameras: ['camera.deck', 'camera.front_door'], playlists: ['Dinner', 'Focus', 'Morning', 'Sunday', 'Not a real one'], panel_api: '', room_of: { 'light.stairs_stairs_main_lights': 'Front Foyer' } });
+function push() { panel.hass = Object.assign({}, hass, { states: Object.assign({}, states) }); }
+function set(id, patch, attrs) {
+  const s = states[id]; if (!s) return;
+  states[id] = Object.assign({}, s, patch, { last_updated: now(), attributes: Object.assign({}, s.attributes, attrs || {}) });
+}
+const ids = (d) => [].concat(d.entity_id);
+const area = (a) => ({ area_id: a });
+const hass = {
+  states,
+  areas: { lr: { name: 'Living Room' }, k: { name: 'Kitchen' }, d: { name: 'Dining Room' }, o: { name: 'Office' }, f: { name: 'Front Foyer' }, s: { name: 'Stairs' } },
+  entities: {
+    'media_player.spotify_ali': { platform: 'sonos' }, 'media_player.house_ma': { platform: 'music_assistant' }, 'media_player.tv_surround': { platform: 'sonos' }, 'media_player.outside_speakers': { platform: 'sonos' },
+    'light.living_room_living_room_main_lights': area('lr'), 'light.kitchen_kitchen_main_lights': area('k'),
+    'light.kitchen_kitchen_island_multilights': area('k'), 'light.kitchen_kitchen_island_single': area('k'),
+    'light.dining_room_dining_room_main_lights': area('d'), 'light.office_office_main_lights': area('o'),
+    'light.front_foyer_front_foyer_main_lights': area('f'), 'light.stairs_stairs_main_lights': { device_id: 'dev1' },
+  },
+  devices: { dev1: { area_id: 's' } },
+  connection: {
+    subscribeMessage: async (cb, msg) => {
+      const h = new Date(); h.setMinutes(0, 0, 0);
+      setTimeout(() => cb(msg.forecast_type === 'daily'
+        ? { forecast: [{ datetime: h.toISOString(), temperature: 1, templow: -6, condition: 'snowy', precipitation_probability: 60 }] }
+        : { forecast: [0, 1, 2, 3, 4, 5].map((i) => ({ datetime: new Date(h.getTime() + (i + 1) * 3600000).toISOString(), temperature: -2 - i * 0.5 })) }), 50);
+      return () => {};
+    },
+  },
+  callService: async (domain, service, d) => {
+    console.log('service', domain + '.' + service, JSON.stringify(d));
+    for (const id of ids(d)) {
+      const s = states[id]; if (!s) continue;
+      if (service === 'turn_on') set(id, { state: 'on' }, id.startsWith('light.') ? {
+        brightness: d.brightness_pct != null ? Math.round(d.brightness_pct * 2.55) : (s.attributes.brightness || 255),
+        rgb_color: d.rgb_color || (d.color_temp_kelvin ? [255, 213, 154] : s.attributes.rgb_color) } : {});
+      if (service === 'turn_off') set(id, { state: 'off' }, { brightness: null });
+      if (service === 'toggle') set(id, { state: s.state === 'on' ? 'off' : 'on' }, { brightness: s.state === 'on' ? null : (s.attributes.brightness || 255) });
+      if (service === 'media_play_pause') set(id, { state: s.state === 'playing' ? 'paused' : 'playing' });
+      if (service === 'media_next_track' || service === 'media_previous_track') { track = (track + (service === 'media_next_track' ? 1 : 3)) % 4; set(id, { state: 'playing' }, { media_title: songs[track] }); }
+      if (service === 'join') set(id, {}, { group_members: [...new Set([].concat(s.attributes.group_members || [id], d.group_members))] });
+      if (service === 'unjoin') { const m = states['media_player.spotify_ali']; set('media_player.spotify_ali', {}, { group_members: (m.attributes.group_members || []).filter((x) => x !== id) }); }
+      if (service === 'set_temperature') set(id, {}, { temperature: d.temperature });
+      if (service === 'volume_set') set(id, {}, { volume_level: d.volume_level });
+      if (service === 'play_media') set(id, { state: 'playing' }, { media_title: 'Playing ' + d.media_content_id });
+    }
+    if (domain === 'music_assistant') { setTimeout(() => { set('media_player.house_ma', { state: 'playing' }, { media_title: '' }); push(); }, 1500); return; }
+    if (domain === 'script') set('media_player.spotify_ali', { state: 'playing' }, { media_title: ids(d)[0].includes('ambien') ? 'Ambient track' : 'A liked song', source: 'Whole house' });
+    setTimeout(push, 150);
+  },
+  callWS: async (msg) => {
+    if (msg.type === 'config_entries/get') return [{ entry_id: 'ma1', state: 'loaded' }];
+    if (msg.type === 'call_service' && msg.service === 'search') {
+      await new Promise((r) => setTimeout(r, 300));
+      const t = msg.service_data.media_type[0], q = msg.service_data.name;
+      const art = (i) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="hsl(${i * 47},45%,40%)"/></svg>`);
+      return { response: { [t + 's']: Array.from({ length: q.length > 2 ? 8 : 3 }, (_, i) => ({ media_type: t, uri: `spotify://${t}/${i}`, name: `${q} ${['', 'Remix', 'Live', 'Acoustic', 'Edit', 'Extended', 'Dub', 'Reprise'][i]}`.trim(), image: art(i), artists: [{ name: 'RÜFÜS DU SOL' }], owner: 'Spotify' })) } };
+    }
+    if (msg.type === 'media_player/browse_media' && !msg.media_content_id) return { children: [{ title: 'Playlists', media_content_id: 'spotify://x/current_user_playlists', media_content_type: 'current_user_playlists' }] };
+    if (msg.type === 'media_player/browse_media') return { children: ['Morning', 'Dinner', 'Focus', 'Workout', 'Sunday'].map((n, i) => ({ title: n, media_content_id: 'spotify:playlist:' + i, media_content_type: 'playlist' })) };
+    throw new Error('not in preview');
+  },
+  callApi: async () => {
+    const t = Date.now();
+    return [[0, 1, 2, 3].map((i) => ({ last_updated: new Date(t - (30 - i * 10) * 60000).toISOString(), attributes: { current_temperature: 19.2 + i * 0.2, hvac_action: 'heating' } }))];
+  },
+};
+push();
+document.getElementById('ring').onclick = () => { set('binary_sensor.front_door_visitor', { state: 'on' }); push(); setTimeout(() => { set('binary_sensor.front_door_visitor', { state: 'off' }); push(); }, 3000); };
+document.getElementById('idle').onclick = () => panel._setIdle(true);
+document.getElementById('heat').onclick = () => { const c = states['climate.nest_thermostat']; set('climate.nest_thermostat', {}, { hvac_action: c.attributes.hvac_action === 'heating' ? 'idle' : 'heating' }); push(); };
+</script>
+</body>
+</html>
