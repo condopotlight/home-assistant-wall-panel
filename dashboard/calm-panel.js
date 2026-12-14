@@ -69,9 +69,19 @@ const CP_DEFAULTS = {
   night_dim: 3,            // screen brightness % while the idle clock shows at night
   chime: true,
   room_of: null,           // move a light to another room on the Big lights screen, e.g. { light.stairs: Front Foyer }
+  theme: 'irish',          // colours: irish, midnight, plum, ember, berry, graphite (swipe from the top-right corner to change)
   wake_sensor: null,       // a motion/presence sensor (or a list): when it turns on, the idle clock goes away
   kiosk: true,             // hide Home Assistant's top bar and sidebar on this dashboard (add ?kiosk=off to the address to get them back)
 };
+
+const THEMES = [
+  { id: 'irish', name: 'Irish green', bg: '#061c13', panel: '#0d2a1e', accent: '#2BD681', rgb: '43,214,129', fill: '#128353', full: '#169B62', deep: '#0E7C4A', muted: '#9DB5A8', on: '#D6F5E5' },
+  { id: 'midnight', name: 'Midnight blue', bg: '#070f22', panel: '#101d3a', accent: '#6FA8FF', rgb: '111,168,255', fill: '#2B57B8', full: '#3A6FE0', deep: '#234A9E', muted: '#9AA9C7', on: '#DCE7FF' },
+  { id: 'plum', name: 'Plum', bg: '#160a1c', panel: '#261232', accent: '#D58BFF', rgb: '213,139,255', fill: '#7B3BA0', full: '#9448C2', deep: '#6A2E8C', muted: '#B9A3C4', on: '#F1DEFF' },
+  { id: 'ember', name: 'Ember', bg: '#1a0c05', panel: '#2d170a', accent: '#FFA05C', rgb: '255,160,92', fill: '#B4561C', full: '#D06522', deep: '#9A4716', muted: '#C9AE9C', on: '#FFE6D2' },
+  { id: 'berry', name: 'Holly red', bg: '#1c0709', panel: '#300d11', accent: '#FF6B70', rgb: '255,107,112', fill: '#A3262B', full: '#C0303A', deep: '#8C1F24', muted: '#C9A3A5', on: '#FFDADB' },
+  { id: 'graphite', name: 'Graphite', bg: '#0c0e0f', panel: '#1a1d1f', accent: '#E6E6E6', rgb: '230,230,230', fill: '#4A4F53', full: '#5C6266', deep: '#3B4044', muted: '#A4A9AD', on: '#FFFFFF' },
+];
 
 const MOODS = [
   { name: 'Pink & Blue', colors: [[255, 95, 162], [61, 107, 255]] },
@@ -103,34 +113,34 @@ const ICON = {
 };
 
 const CP_CSS = `
-:host{display:block;position:relative;overflow:hidden;background:#061c13;color:#F2F5EF;
+:host{--bg:#061c13;--panel:#0d2a1e;--accent:#2BD681;--accent-rgb:43,214,129;--fill:#128353;--fill-full:#169B62;--deep:#0E7C4A;--muted:#9DB5A8;--on-text:#D6F5E5;display:block;position:relative;overflow:hidden;background:var(--bg);color:#F2F5EF;
   font-family:Manrope,system-ui,-apple-system,'Segoe UI',sans-serif;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 *{box-sizing:border-box}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;outline:none}
-button:focus-visible{outline:2px solid #2BD681;outline-offset:3px}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 svg{display:block}
-.stage{position:absolute;left:0;top:0;width:1280px;height:800px;transform-origin:0 0;overflow:hidden;background:#061c13}
+.stage{position:absolute;left:0;top:0;width:1280px;height:800px;transform-origin:0 0;overflow:hidden;background:var(--bg)}
 .snow{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .pile{transition:transform 30s linear,opacity .3s;position:absolute;right:0;bottom:0;width:440px;height:130px;pointer-events:none;transform-origin:100% 100%}
 .screen{position:absolute;inset:0;transition:opacity .25s ease,transform .25s ease}
 .screen.hidden{opacity:0;pointer-events:none;transform:scale(.98)}
 .temps{position:absolute;z-index:2;right:48px;top:40px;display:flex;gap:28px;align-items:flex-end;text-align:right}
 .temp-v{font-size:34px;font-weight:500;line-height:1}
-.temp-l{margin-top:6px;font-size:14px;color:#9DB5A8}
+.temp-l{margin-top:6px;font-size:14px;color:var(--muted)}
 .temp-sep{width:1px;align-self:stretch;background:rgba(255,255,255,.12)}
 .heat{display:flex;align-items:center;justify-content:flex-end;gap:5px;margin-bottom:6px;font-size:13px;font-weight:600;color:#FFB070}
 .heat svg{width:16px;height:16px}
 .heat[hidden]{display:none}
 .home{position:absolute;inset:0;padding:44px 48px 28px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:36px;text-align:center}
 .time{font-family:Fraunces,Georgia,serif;font-weight:300;font-size:84px;line-height:.9;letter-spacing:-2px}
-.date{margin-top:14px;font-size:15px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;color:#9DB5A8}
+.date{margin-top:14px;font-size:15px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;color:var(--muted)}
 .circles{display:flex;gap:64px}
 .cwrap{width:220px;display:flex;flex-direction:column;align-items:center;gap:16px}
 .circle{position:relative;width:180px;height:180px;border-radius:50%;overflow:hidden;border:1.5px solid rgba(255,255,255,.12);
   background:rgba(255,255,255,.05);touch-action:none;transition:border-color .25s,box-shadow .25s}
-.circle.on{border-color:#2BD681}
-.circle .lvl{position:absolute;left:0;right:0;bottom:0;height:0;background:#128353;transition:height .2s ease,background .25s}
-.circle.full .lvl{background:#169B62}
+.circle.on{border-color:var(--accent)}
+.circle .lvl{position:absolute;left:0;right:0;bottom:0;height:0;background:var(--fill);transition:height .2s ease,background .25s}
+.circle.full .lvl{background:var(--fill-full)}
 .circle.dragging .lvl{transition:none}
 .circle .in{position:relative;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;pointer-events:none}
 .circle .in svg{width:54px;height:54px}
@@ -141,7 +151,7 @@ svg{display:block}
 .spot{width:1080px;height:148px;border-radius:34px;padding:0 20px 0 0;overflow:hidden;background:rgba(255,255,255,.055);border:1.5px solid rgba(255,255,255,.1);
   display:flex;align-items:center;gap:20px;text-align:left;touch-action:none}
 .spot-open{flex:1;min-width:0;display:flex;align-items:center;gap:16px;text-align:left}
-.art{position:relative;width:148px;height:148px;border-radius:32px 0 0 32px;flex:none;background:#0E7C4A;display:grid;place-items:center;overflow:hidden}
+.art{position:relative;width:148px;height:148px;border-radius:32px 0 0 32px;flex:none;background:var(--deep);display:grid;place-items:center;overflow:hidden}
 .art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .art svg{width:48px;height:48px}
 .art.has-img svg{display:none}
@@ -149,12 +159,12 @@ svg{display:block}
 .song-wrap.out-l{transform:translateX(-40px);opacity:0;transition:none}
 .song-wrap.out-r{transform:translateX(40px);opacity:0;transition:none}
 .song{font-size:26px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.artist{font-size:18px;margin-top:2px;color:#9DB5A8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.artist{font-size:18px;margin-top:2px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chip{height:72px;padding:0 24px;border-radius:36px;border:1.5px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);
   font-size:17px;font-weight:700;line-height:1.15;text-align:left;flex:none}
-.chip span{font-weight:500;color:#9DB5A8}
-.chip.active{border-color:#2BD681}
-.pp{width:96px;height:96px;border-radius:50%;background:#F2F5EF;color:#061c13;display:grid;place-items:center;flex:none}
+.chip span{font-weight:500;color:var(--muted)}
+.chip.active{border-color:var(--accent)}
+.pp{width:96px;height:96px;border-radius:50%;background:#F2F5EF;color:var(--bg);display:grid;place-items:center;flex:none}
 .pp svg{width:36px;height:36px}
 .vol{width:640px;height:80px;border-radius:40px;padding:0 8px;background:rgba(255,255,255,.055);border:1.5px solid rgba(255,255,255,.1);
   display:flex;align-items:center;justify-content:center;gap:12px;transition:opacity .6s ease}
@@ -163,7 +173,7 @@ svg{display:block}
 .rb svg{width:30px;height:30px}
 .rb.big{width:72px;height:72px}
 .hbar{position:relative;height:18px;border-radius:10px;background:rgba(255,255,255,.12);touch-action:none;cursor:pointer}
-.hbar .f{position:absolute;left:0;top:0;bottom:0;border-radius:10px;background:#2BD681}
+.hbar .f{position:absolute;left:0;top:0;bottom:0;border-radius:10px;background:var(--accent)}
 .hbar .k{position:absolute;top:50%;width:36px;height:36px;margin:-18px 0 0 -18px;border-radius:50%;background:#F2F5EF;box-shadow:0 2px 10px rgba(0,0,0,.45)}
 .hbar::before{content:'';position:absolute;left:0;right:0;top:-16px;bottom:-16px}
 .detail{position:absolute;inset:0;padding:36px 48px 40px;display:flex;flex-direction:column;gap:24px;touch-action:none}
@@ -172,47 +182,47 @@ svg{display:block}
 .backb svg{width:28px;height:28px}
 .dtitle{flex:1;min-width:0;text-align:left}
 .dtitle h1{margin:0;font-size:34px;font-weight:700;letter-spacing:-.5px}
-.dtitle div{font-size:16px;color:#9DB5A8}
+.dtitle div{font-size:16px;color:var(--muted)}
 .pill{height:64px;padding:0 28px;border-radius:32px;border:1.5px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);font-size:18px;font-weight:700;
   display:flex;align-items:center;gap:12px}
-.pill.on{border-color:#2BD681;background:#0E7C4A;box-shadow:0 0 30px rgba(43,214,129,.25)}
+.pill.on{border-color:var(--accent);background:var(--deep);box-shadow:0 0 30px rgba(var(--accent-rgb),.25)}
 .pill svg{width:32px;height:32px}
-.h2{margin:0 0 12px;font-size:13px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:#2BD681;text-align:left}
+.h2{margin:0 0 12px;font-size:13px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--accent);text-align:left}
 .moods{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px}
 .mood{height:104px;border-radius:22px;border:1.5px solid rgba(255,255,255,.1);background:rgba(255,255,255,.05);display:flex;flex-direction:column;
   align-items:flex-start;justify-content:space-between;padding:16px 18px;text-align:left;font-size:18px;font-weight:700}
 .dots{display:flex;padding-left:8px}
-.dots i{width:30px;height:30px;border-radius:50%;margin-left:-8px;border:2px solid #0b2a1d}
+.dots i{width:30px;height:30px;border-radius:50%;margin-left:-8px;border:2px solid var(--panel)}
 .grid{flex:1;min-height:0;display:grid;gap:14px}
 .ltile{border-radius:22px;border:1.5px solid rgba(255,255,255,.09);background:rgba(255,255,255,.045);display:flex;gap:12px;padding:12px;min-height:0;
   transition:background .25s,border-color .25s}
-.ltile.on{background:#0E7C4A;border-color:#2BD681;box-shadow:0 0 30px rgba(43,214,129,.2)}
+.ltile.on{background:var(--deep);border-color:var(--accent);box-shadow:0 0 30px rgba(var(--accent-rgb),.2)}
 .ltile.unavail{opacity:.4}
 .ltog{flex:1;min-width:0;padding:8px 10px;text-align:left;display:flex;align-items:center;gap:16px}
 .ltog.col{flex-direction:column;align-items:flex-start;justify-content:space-between}
 .ltog svg{width:40px;height:40px}
-.ldot{width:44px;height:44px;border-radius:50%;flex:none;border:2px solid rgba(255,255,255,.25);background:#24382e}
+.ldot{width:44px;height:44px;border-radius:50%;flex:none;border:2px solid rgba(255,255,255,.25);background:var(--panel)}
 .lname{display:block;font-size:20px;font-weight:700;line-height:1.2}
-.lsub{display:block;margin-top:4px;font-size:15px;color:#9DB5A8}
-.ltile.on .lsub{color:#D6F5E5}
+.lsub{display:block;margin-top:4px;font-size:15px;color:var(--muted)}
+.ltile.on .lsub{color:var(--on-text)}
 .vbar{position:relative;width:52px;flex:none;border-radius:18px;background:rgba(255,255,255,.08);overflow:hidden;touch-action:none;cursor:pointer}
 .vbar .f{position:absolute;left:0;right:0;bottom:0;background:rgba(255,255,255,.28)}
-.ltile.on .vbar .f{background:#2BD681}
+.ltile.on .vbar .f{background:var(--accent)}
 .cams{flex:1;min-height:0;display:grid;gap:18px}
-.cam{position:relative;border-radius:22px;overflow:hidden;background:#13221b}
+.cam{position:relative;border-radius:22px;overflow:hidden;background:var(--panel)}
 .cam img,.live{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .live ha-camera-stream{display:block;width:100%;height:100%;--video-max-height:100%}
 .ring .live{position:absolute;inset:0}
 .cam .tag{position:absolute;left:14px;top:14px;display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:rgba(0,0,0,.6);font-size:15px;font-weight:700}
 .cam .tag i,.ring-tag i{width:9px;height:9px;border-radius:50%;background:#FF5A4E}
-.empty{display:grid;place-items:center;color:#9DB5A8;font-size:18px;border:1.5px dashed rgba(255,255,255,.15);border-radius:22px}
+.empty{display:grid;place-items:center;color:var(--muted);font-size:18px;border:1.5px dashed rgba(255,255,255,.15);border-radius:22px}
 .feat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
 .fbtn{height:100px;border-radius:26px;border:1.5px solid rgba(255,255,255,.09);background:rgba(255,255,255,.05);padding:14px;display:flex;align-items:center;gap:20px;text-align:left}
-.fbtn.active,.pl.active{border-color:#2BD681}
+.fbtn.active,.pl.active{border-color:var(--accent)}
 .fart{width:72px;height:72px;border-radius:18px;flex:none;display:grid;place-items:center}
 .fart svg{width:44px;height:44px}
 .ftitle{display:block;font-size:26px;font-weight:700}
-.fsub{display:block;margin-top:4px;font-size:16px;color:#9DB5A8}
+.fsub{display:block;margin-top:4px;font-size:16px;color:var(--muted)}
 .pls{flex:1;min-height:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px}
 .pl{border-radius:22px;border:1.5px solid rgba(255,255,255,.09);background:rgba(255,255,255,.05);padding:12px;display:flex;flex-direction:column;gap:10px;text-align:left;min-height:0}
 .plart{width:100%;flex:1;min-height:0;border-radius:14px;background:#2E5A8C center/cover no-repeat;display:grid;place-items:center}
@@ -228,7 +238,7 @@ svg{display:block}
 .idle{position:absolute;inset:0;z-index:5;background:#000;transition:opacity .8s ease}
 .idle.hidden{opacity:0;pointer-events:none}
 .hand{position:absolute;left:640px;top:400px;transform-origin:50% 100%}
-.hand.h{width:8px;height:176px;margin-left:-4px;margin-top:-176px;background:#1FA86A;clip-path:polygon(50% 0,100% 88%,50% 100%,0 88%);filter:drop-shadow(0 0 6px rgba(31,168,106,.35))}
+.hand.h{width:8px;height:176px;margin-left:-4px;margin-top:-176px;background:var(--fill-full);clip-path:polygon(50% 0,100% 88%,50% 100%,0 88%);filter:drop-shadow(0 0 6px rgba(31,168,106,.35))}
 .hand.m{width:5px;height:296px;margin-left:-2.5px;margin-top:-296px;background:#EDEBE4;clip-path:polygon(50% 0,100% 92%,50% 100%,0 92%);filter:drop-shadow(0 0 5px rgba(237,235,228,.25))}
 .ring{position:absolute;inset:0;z-index:6;background:#0b0f0d;transition:opacity .3s}
 .ring.hidden{opacity:0;pointer-events:none}
@@ -248,35 +258,43 @@ svg{display:block}
 .poster:not([src]){display:none}
 .zvols{display:grid;gap:14px}
 .zv{border-radius:22px;border:1.5px solid rgba(255,255,255,.09);background:rgba(255,255,255,.045);padding:12px 14px;display:flex;flex-direction:column;gap:10px}
-.zv.on{border-color:#2BD681}
+.zv.on{border-color:var(--accent)}
 .zv .top{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .zname{text-align:left;font-size:18px;font-weight:700;min-width:0}
-.zname span{display:block;font-size:13px;font-weight:500;color:#9DB5A8}
-.zv.on .zname span{color:#2BD681}
+.zname span{display:block;font-size:13px;font-weight:500;color:var(--muted)}
+.zv.on .zname span{color:var(--accent)}
 .zpct{font-size:17px;font-weight:700;color:#C9D6CE}
 .zv .row{display:flex;align-items:center;gap:12px}
 .zv .rb{width:52px;height:52px}
 .zv:not(.on) .hbar .f{background:rgba(255,255,255,.3)}
 .tbtn{text-align:right;border-radius:14px;padding:4px 6px;margin:-4px -6px}
 .time-btn{display:block;margin:0 auto}
-.pop{position:absolute;right:40px;top:150px;min-width:300px;padding:18px 20px;border-radius:24px;background:#0d2a1e;border:1.5px solid rgba(255,255,255,.12);
+.pop{position:absolute;right:40px;top:150px;min-width:300px;padding:18px 20px;border-radius:24px;background:var(--panel);border:1.5px solid rgba(255,255,255,.12);
   box-shadow:0 20px 50px rgba(0,0,0,.5);text-align:left;z-index:3;transition:opacity .2s,transform .2s}
 .pop.hidden{opacity:0;transform:translateY(-8px);pointer-events:none}
-.pop h3{margin:0 0 12px;font-size:13px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:#2BD681}
+.pop h3{margin:0 0 12px;font-size:13px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--accent)}
 .setp{display:flex;align-items:center;justify-content:space-between;gap:18px}
 .setp .v{font-size:48px;font-weight:500;min-width:110px;text-align:center}
 .setp .rb{width:72px;height:72px;font-size:34px;font-weight:500}
 .hilo{display:flex;gap:24px;font-size:20px;font-weight:600;margin-bottom:14px}
-.hilo span{color:#9DB5A8;font-weight:500;font-size:14px;display:block}
+.hilo span{color:var(--muted);font-weight:500;font-size:14px;display:block}
 .hours{display:flex;gap:16px}
 .hours div{text-align:center;font-size:18px;font-weight:600}
-.hours div span{display:block;font-size:13px;color:#9DB5A8;font-weight:500;margin-bottom:4px}
-.zone{display:block;font-size:17px;color:#2BD681;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.hours div span{display:block;font-size:13px;color:var(--muted);font-weight:500;margin-bottom:4px}
+.zone{display:block;font-size:17px;color:var(--accent);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
 .zrow{display:flex;gap:10px;flex-wrap:wrap}
 .zbtn{height:56px;padding:0 20px;border-radius:28px;border:1.5px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);font-size:16px;font-weight:700}
-.zbtn.on{border-color:#2BD681;background:#0E7C4A}
+.zbtn.on{border-color:var(--accent);background:var(--deep)}
 .kobet{display:flex;align-items:baseline;gap:10px;font-size:40px;font-weight:600;font-variant-numeric:tabular-nums;margin-right:8px}
-.kobet span{font-size:16px;font-weight:600;color:#9DB5A8;letter-spacing:.08em;text-transform:uppercase}
+.kobet span{font-size:16px;font-weight:600;color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+.themes{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;width:900px;padding:28px 30px;border-radius:30px;background:var(--panel);
+  border:1.5px solid rgba(255,255,255,.12);box-shadow:0 30px 80px rgba(0,0,0,.6);transition:opacity .25s}
+.themes.hidden{opacity:0;pointer-events:none}
+.themes h3{margin:0 0 18px;font-size:13px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--accent)}
+.tgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.tsw{height:120px;border-radius:22px;border:2px solid rgba(255,255,255,.1);padding:16px 18px;display:flex;flex-direction:column;justify-content:space-between;text-align:left;font-size:19px;font-weight:700}
+.tsw.on{border-color:#fff}
+.tsw .dots i{width:34px;height:34px}
 .rooms{flex:1;min-height:0;display:grid;gap:16px;grid-auto-rows:minmax(0,1fr)}
 .rtile{flex-direction:column;padding:0;overflow:hidden}
 .rtile .rbody{flex:1;min-height:0;display:flex;gap:12px;padding:12px}
@@ -409,6 +427,7 @@ class CalmPanel extends HTMLElement {
     this._volShown = true;
     this._screen = 'home';
     this._wire();
+    this._applyTheme(this._themeId());
     this._start();
   }
 
@@ -437,7 +456,7 @@ class CalmPanel extends HTMLElement {
     <div class="music">
       <section class="spot" aria-label="Spotify. Swipe left for the next song, right for the previous one">
         <button class="spot-open" data-open="spot"><span class="art">${ICON.note}<img alt="" hidden></span><span class="song-wrap"><span class="song" style="display:block">Nothing playing</span><span class="artist" style="display:block">Spotify</span></span></button>
-        <button class="zone-btn" data-pop="zone" aria-label="Choose speakers" style="flex:none;max-width:150px;text-align:left"><span class="zone"></span><span style="display:block;font-size:13px;color:#9DB5A8">Speakers</span></button>
+        <button class="zone-btn" data-pop="zone" aria-label="Choose speakers" style="flex:none;max-width:150px;text-align:left"><span class="zone"></span><span style="display:block;font-size:13px;color:var(--muted)">Speakers</span></button>
         <button class="pp" data-pp aria-label="Play">${ICON.play}</button>
       </section>
       <div class="vol" data-vol>
@@ -457,6 +476,7 @@ class CalmPanel extends HTMLElement {
   <button class="ring-close">${ICON.close}Close</button>
 </div>
 <div class="pop hidden" data-popbox="zone" style="top:auto;bottom:250px;right:auto;left:300px"><h3>Play on</h3><div class="zrow" id="zrow"></div></div>
+<div class="themes hidden" role="dialog" aria-label="Colours"><h3>Colours</h3><div class="tgrid"></div></div>
 <div class="toast"></div>`;
   }
 
@@ -539,6 +559,7 @@ class CalmPanel extends HTMLElement {
       if (t.hasAttribute('data-goidle')) { this._popClose(); return this._setIdle(true); }
       if (t.dataset.pop) return this._popToggle(t.dataset.pop);
       if (t.dataset.setp) return this._setpStep(+t.dataset.setp);
+      if (t.dataset.theme) return this._pickTheme(t.dataset.theme);
       if (t.dataset.zone) return this._toggleZone(t.dataset.zone);
       if (t.dataset.cam) return this._camZoom(t.dataset.cam);
       if (t.dataset.sc != null) return this._runShortcut(+t.dataset.sc);
@@ -551,6 +572,7 @@ class CalmPanel extends HTMLElement {
       if (t.dataset.act) return this._detailAction(t);
     });
     this._wireSwipe(this.$('.spot'));
+    this._wireCornerSwipe(r);
     this._wireCamSwipe(this.$('.camsbtn'));
     this._wirePinchBack(this.$('.detail'));
     this._wireBars(r);
@@ -745,7 +767,7 @@ class CalmPanel extends HTMLElement {
     el.classList.toggle('on', lv.on);
     el.classList.toggle('full', level >= 100);
     el.classList.toggle('unavail', lv.ok === false);
-    el.style.boxShadow = lv.on ? `0 0 ${Math.round(10 + level * 0.4)}px rgba(43,214,129,${(0.12 + level * 0.0025).toFixed(2)})` : 'none';
+    el.style.boxShadow = lv.on ? `0 0 ${Math.round(10 + level * 0.4)}px rgba(var(--accent-rgb),${(0.12 + level * 0.0025).toFixed(2)})` : 'none';
     el.querySelector('.pct').textContent = left != null ? `Off in ${Math.max(1, Math.ceil(left / 1000))}` : lv.on ? (k === 'kobe' ? this._kobeFor() : lv.bri + '%') : 'Off';
     const name = { acc: 'Accent lights', big: 'Big lights', kobe: 'Kobe' }[k];
     el.setAttribute('aria-label', `${name}, ${lv.on ? (k === 'kobe' ? 'on' : 'on at ' + lv.bri + ' percent') : 'off'}. ${k === 'kobe' ? 'Tap to watch the backyard' : 'Tap to switch, drag up or down to dim'}`);
@@ -1136,7 +1158,7 @@ class CalmPanel extends HTMLElement {
     return this._head('Accent lights', 'LED strips, lamps and cove',
       `<button class="pill${lv.on ? ' on' : ''}" data-act="grp" data-k="acc">${lv.on ? 'All on' : 'All off'}</button>
        <div class="hbar" data-hbar="grp:acc" style="width:260px" role="slider" aria-label="All accent lights brightness"><div class="f" style="width:${lv.bri}%"></div><div class="k" style="left:${lv.bri}%"></div></div>`) + `
-      <div><div style="display:flex;justify-content:space-between;align-items:baseline"><h2 class="h2">Colour moods</h2><span style="font-size:14px;color:#9DB5A8">Each press shuffles which light gets which colour</span></div>
+      <div><div style="display:flex;justify-content:space-between;align-items:baseline"><h2 class="h2">Colour moods</h2><span style="font-size:14px;color:var(--muted)">Each press shuffles which light gets which colour</span></div>
       <div class="moods">${moods}</div></div>
       <div style="flex:1;min-height:0;display:flex;flex-direction:column"><h2 class="h2">Lights</h2>
       <div class="grid" style="grid-template-columns:repeat(${cols},minmax(0,1fr));grid-auto-rows:minmax(0,1fr)">${ids.map((id) => this._lightTile(id, { dot: true })).join('') || '<div class="empty">No accent lights found</div>'}</div></div>`;
@@ -1319,13 +1341,13 @@ class CalmPanel extends HTMLElement {
     const playing = this._playing();
     const vol = Math.round((a.volume_level || 0) * 100);
     const sc = this._shortcuts.map((x, i) => `<button class="fbtn${this._activeShortcut === i ? ' active' : ''}" data-sc="${i}">
-        <span class="fart" style="background:${i ? '#0E7C4A' : '#2E5A8C'}">${i ? ICON.heart : ICON.wave}</span>
+        <span class="fart" style="background:${i ? 'var(--deep)' : '#2E5A8C'}">${i ? ICON.heart : ICON.wave}</span>
         <span><span class="ftitle">${esc(x.name)}</span><span class="fsub">Whole house</span></span></button>`).join('');
     const tints = ['#7A3B5E', '#2E5A8C', '#8C5A2E', '#3B6E4F', '#5B4A8C'];
     const pls = (this._playlists || []).map((p, i) => `<button class="pl${a.media_playlist === p.name ? ' active' : ''}" data-act="pl" data-i="${i}">
         <span class="plart${p.image ? ' has-img' : ''}" style="background-color:${tints[i % 5]};${p.image ? `background-image:url('${esc(p.image)}')` : ''}">${ICON.note}</span>
         <span class="plname">${esc(p.name)}</span></button>`).join('') || '<div class="empty" style="grid-column:1/-1">Your playlists will show here</div>';
-    return this._head('Music', 'Spotify', `<div class="nowpill"><div class="t"><div style="font-size:17px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a.media_title || 'Nothing playing')}</div><div style="font-size:14px;color:#9DB5A8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a.media_artist || '')}</div></div>
+    return this._head('Music', 'Spotify', `<div class="nowpill"><div class="t"><div style="font-size:17px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a.media_title || 'Nothing playing')}</div><div style="font-size:14px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a.media_artist || '')}</div></div>
         <button class="pp" data-pp aria-label="${playing ? 'Pause' : 'Play'}">${playing ? ICON.pause : ICON.play}</button>
         <button class="rb" data-skip="1" aria-label="Next">${ICON.next}</button></div>`) + `
       <div class="feat">${sc}</div>
@@ -1374,6 +1396,56 @@ class CalmPanel extends HTMLElement {
       if (p && p.missing) this._toast(`Couldn’t find “${p.name}” in your Spotify playlists`);
       else if (p) this._playPlaylist(p);
     }
+  }
+
+  // ------------------------------------------------------------ colours
+
+  _themeId() {
+    let id = null;
+    try { id = localStorage.getItem('calm-panel-theme'); } catch (e) { /* private mode */ }
+    return THEMES.some((t) => t.id === id) ? id : (this._config.theme || 'irish');
+  }
+
+  _applyTheme(id) {
+    const t = THEMES.find((x) => x.id === id) || THEMES[0];
+    const v = { '--bg': t.bg, '--panel': t.panel, '--accent': t.accent, '--accent-rgb': t.rgb, '--fill': t.fill, '--fill-full': t.full, '--deep': t.deep, '--muted': t.muted, '--on-text': t.on };
+    Object.keys(v).forEach((k) => this.style.setProperty(k, v[k]));
+    this._theme = t.id;
+  }
+
+  _themesOpen(v) {
+    const box = this.$('.themes');
+    if (v) {
+      box.querySelector('.tgrid').innerHTML = THEMES.map((t) => `<button class="tsw${t.id === this._theme ? ' on' : ''}" data-theme="${t.id}" style="background:${t.bg}">
+        <span class="dots"><i style="background:${t.accent};border-color:${t.bg}"></i><i style="background:${t.full};border-color:${t.bg}"></i><i style="background:${t.panel};border-color:${t.bg}"></i></span>${esc(t.name)}</button>`).join('');
+    }
+    box.classList.toggle('hidden', !v);
+    this._themesShown = v;
+  }
+
+  _pickTheme(id) {
+    this._applyTheme(id);
+    try { localStorage.setItem('calm-panel-theme', id); } catch (e) { /* private mode */ }
+    this.$$('.tsw').forEach((b) => b.classList.toggle('on', b.dataset.theme === id));
+    setTimeout(() => this._themesOpen(false), 400);
+  }
+
+  // Hidden gesture: start in the top-right corner and swipe towards the bottom-left corner.
+  _wireCornerSwipe(r) {
+    let st = null;
+    const pos = (e) => { const rc = this.$('.stage').getBoundingClientRect(), k = this._scale || 1; return { x: (e.clientX - rc.left) / k, y: (e.clientY - rc.top) / k }; };
+    r.addEventListener('pointerdown', (e) => { const p = pos(e); st = p.x > 1130 && p.y < 150 ? p : null; }, true);
+    r.addEventListener('pointerup', (e) => {
+      if (!st) return;
+      const p = pos(e), dx = p.x - st.x, dy = p.y - st.y;
+      st = null;
+      if (dx < -140 && dy > 110 && Math.abs(Math.abs(dx) / dy - 1.6) < 1.2) { // roughly along the diagonal
+        this._swallow = true; this._popClose();
+        this._themesOpen(true);
+      }
+    }, true);
+    r.addEventListener('pointercancel', () => { st = null; }, true);
+    r.addEventListener('pointerdown', (e) => { if (this._themesShown && !e.target.closest('.themes')) this._themesOpen(false); });
   }
 
   // ------------------------------------------------------------ popovers
@@ -1442,7 +1514,7 @@ class CalmPanel extends HTMLElement {
     const fc = this._fc || {}, d = (fc.daily || [])[0], hrs = (fc.hourly || []).filter((x) => new Date(x.datetime).getTime() > Date.now() - 30 * 60000).slice(0, 5);
     const cond = (c) => esc(String(c || '').replace('partlycloudy', 'partly cloudy').replace(/-/g, ' '));
     this.$('#hilo').innerHTML = d ? `<div><span>High</span>${fmtT(d.temperature)}°</div><div><span>Low</span>${fmtT(d.templow)}°</div><div style="flex:1;text-align:right;font-size:16px;color:#C9D6CE;align-self:flex-end">${cond(d.condition)}${d.precipitation_probability ? ` · ${d.precipitation_probability}% chance` : ''}</div>` : '';
-    this.$('#hours').innerHTML = hrs.length ? hrs.map((x) => `<div><span>${new Date(x.datetime).toLocaleTimeString([], { hour: 'numeric' }).replace(/\s?([AP])M/i, (m, p) => p.toLowerCase())}</span>${fmtT(x.temperature)}°</div>`).join('') : '<div style="font-size:15px;color:#9DB5A8">Loading…</div>';
+    this.$('#hours').innerHTML = hrs.length ? hrs.map((x) => `<div><span>${new Date(x.datetime).toLocaleTimeString([], { hour: 'numeric' }).replace(/\s?([AP])M/i, (m, p) => p.toLowerCase())}</span>${fmtT(x.temperature)}°</div>`).join('') : '<div style="font-size:15px;color:var(--muted)">Loading…</div>';
   }
 
   // Speaker zones: Sonos speakers grouped with the music player. Tap one to add it to the music or take it out.
@@ -1713,4 +1785,4 @@ window.customCards = window.customCards || [];
 if (!window.customCards.some((c) => c.type === 'calm-panel')) {
   window.customCards.push({ type: 'calm-panel', name: 'Calm Panel', description: 'Living room wall dashboard: clock, liquid-fill light circles, Spotify, cameras' });
 }
-console.info(`%c CALM-PANEL %c ${CP_VERSION} `, 'background:#169B62;color:#fff;font-weight:700', 'background:#061c13;color:#F2F5EF');
+console.info(`%c CALM-PANEL %c ${CP_VERSION} `, 'background:var(--fill-full);color:#fff;font-weight:700', 'background:var(--bg);color:#F2F5EF');
