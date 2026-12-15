@@ -9,6 +9,7 @@
  *   look: his                # his = modern sans, cool white; hers = elegant serif, warm white
  *   name: Ali                # used in the greeting; leave out for a plain "Good morning"
  *   reminder: Make money     # optional gold line under the greeting
+ *   schedule: list           # list = Google "Schedule" list; day = Google "Day" page (hour grid, His only)
  *   calendars:               # Google calendars added to Home Assistant (any calendar.* works)
  *     - calendar.ali
  *   weather: weather.toronto_forecast
@@ -19,10 +20,11 @@
  *   styler_shuffle: input_button.styler_shuffle         # pressing it shuffles the Styler outfit
  *   styler_next: input_button.styler_next_category      # pressing it moves to the next category
  *   styler_visible: input_boolean.styler_visible        # off = Styler box fades away
+ *   brightness: input_number.mirror_brightness   # shows "Brightness 45%" for a moment when it changes
  *   screen_switch: input_boolean.mirror_his_screen   # off = this dashboard goes fully black
  *   kiosk: true              # hide HA's top bar and sidebar (add ?kiosk=off to the address to undo)
  */
-const MP_VERSION = '1.5';
+const MP_VERSION = '1.6';
 
 const MP_DEFAULTS = {
   layout: 'strip',
@@ -39,6 +41,8 @@ const MP_DEFAULTS = {
   styler_next: 'input_button.styler_next_category',
   styler_visible: 'input_boolean.styler_visible',
   screen_switch: '',
+  schedule: 'list',
+  brightness: 'input_number.mirror_brightness',
   kiosk: true,
 };
 
@@ -75,6 +79,9 @@ function mpIcon(cond, colour, stroke) {
   return `<svg class="anim" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="${colour}" stroke-width="${stroke || 1.4}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 }
 
+// Light colours (yellow, cyan) get black text on the Day page, the rest white.
+const mpLight = (hex) => { const n = parseInt(String(hex).replace('#', ''), 16); return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 150; };
+
 const mpEsc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 class MirrorPanel extends HTMLElement {
@@ -82,6 +89,7 @@ class MirrorPanel extends HTMLElement {
     const c = Object.assign({}, MP_DEFAULTS, config || {});
     if (typeof c.calendars === 'string') c.calendars = [c.calendars];
     c.layout = c.layout === 'bands' ? 'bands' : 'strip';
+    c.schedule = c.layout === 'strip' && c.schedule === 'day' ? 'day' : 'list';
     c.look = MP_LOOKS[c.look] ? c.look : 'his';
     this._config = c;
     this._events = null;
@@ -101,6 +109,25 @@ class MirrorPanel extends HTMLElement {
     const sw = this._config.screen_switch && hass.states[this._config.screen_switch];
     const bo = this.$('.blackout');
     if (bo) bo.classList.toggle('on', !!sw && sw.state === 'off');
+    this._brightness();
+  }
+
+  // Pico brightness: show the level for a moment whenever it changes.
+  _brightness() {
+    const c = this._config, st = c.brightness && this._hass.states[c.brightness];
+    if (!st) return;
+    const v = Math.round(parseFloat(st.state));
+    if (isNaN(v)) return;
+    const was = this._brightSeen;
+    this._brightSeen = v;
+    if (was === undefined || was === v) return;
+    const box = this.$('.bright');
+    if (!box) return;
+    box.querySelector('.bp').textContent = `${v}%`;
+    box.querySelector('.bbar i').style.width = `${Math.max(0, Math.min(100, v))}%`;
+    box.classList.add('on');
+    clearTimeout(this._brightT);
+    this._brightT = setTimeout(() => box.classList.remove('on'), 2500);
   }
 
   // Pico / Home Assistant buttons -> the Styler app inside the box.
@@ -165,10 +192,13 @@ class MirrorPanel extends HTMLElement {
     const clock = '<div class="clock"><div class="time"><span class="hm"></span><span class="ap"></span></div><div class="date"></div></div>';
     const weather = '<div class="weather"><div class="now"><span class="wi"></span><span class="temp">--</span></div><div class="wtext"></div></div>';
     const greet = '<div class="greet"></div>';
-    const body = c.layout === 'strip'
+    const bright = `<div class="bright"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg><div class="bp"></div><div class="bbar"><i></i></div></div>`;
+    const body = (c.layout === 'strip' && c.schedule === 'day'
+      ? `<div class="strip">${clock}${weather}${greet}${reminder}${styler}</div><div class="dayv"><div class="dhead"><div class="dwd"></div><div class="dnum"></div></div><div class="dall"></div><div class="events dgrid"></div></div>`
+      : c.layout === 'strip'
       ? `<div class="strip">${clock}${weather}${greet}${reminder}<div class="events"></div>${styler}</div>`
       : `<div class="top">${clock}<div class="mid">${greet}${reminder}</div>${weather}</div>
-         <div class="bottom"><div class="events"></div>${styler}</div>`;
+         <div class="bottom"><div class="events"></div>${styler}</div>`) + bright;
 
     this._root.innerHTML = `
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?${L.fonts}&display=swap">
@@ -255,6 +285,30 @@ class MirrorPanel extends HTMLElement {
 .bottom .ev .n{font-size:26px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bottom .styler-wrap{width:400px;flex:none}
 .bottom .styler{height:300px}
+/* Brightness pop-up */
+.bright{position:absolute;top:50%;left:${c.layout === 'strip' ? '460px' : '50%'};transform:translate(-50%,-50%) scale(.96);display:flex;flex-direction:column;align-items:center;gap:14px;padding:28px 44px;border-radius:24px;background:#111;opacity:0;transition:opacity .4s ease,transform .4s ease;z-index:5;color:${L.ink}}
+.bright.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.bright svg{width:44px;height:44px}
+.bright .bp{font-family:${L.head};font-size:64px;font-weight:300;line-height:1}
+.bright .bbar{width:220px;height:8px;border-radius:4px;background:#333;overflow:hidden}
+.bright .bbar i{display:block;height:100%;background:${L.ink};border-radius:4px;transition:width .3s ease}
+/* His: Google Calendar "Day" page */
+.dayv{position:absolute;left:490px;top:40px;bottom:30px;width:410px;display:flex;flex-direction:column;animation:mpIn 1.4s cubic-bezier(.2,.7,.2,1) .5s both}
+.dhead{display:flex;flex-direction:column;align-items:flex-start;padding-left:56px;gap:4px;flex:none}
+.dwd{font-size:15px;font-weight:500;letter-spacing:.08em;color:#8AB4F8}
+.dnum{width:46px;height:46px;border-radius:23px;background:#8AB4F8;color:#000;font-size:24px;font-weight:500;display:flex;align-items:center;justify-content:center}
+.dall{display:flex;flex-direction:column;gap:3px;padding:8px 0 6px 56px;flex:none}
+.dall .gpill{font-size:16px;padding:3px 10px;border-radius:5px}
+.dgrid{position:relative;flex:1 1 auto;min-height:0;border-top:1px solid #3a3a3a}
+.dhr{position:absolute;left:56px;right:0;height:0;border-top:1px solid #333}
+.dhl{position:absolute;left:0;width:48px;text-align:right;font-size:12px;color:${L.dim};transform:translateY(-50%)}
+.dev{position:absolute;box-sizing:border-box;border-radius:5px;padding:2px 8px;overflow:hidden;color:#fff;font-size:15px;line-height:1.25;border:1px solid #000}
+.dev b{font-weight:500}
+.dev .dt{opacity:.9}
+.dev.one{white-space:nowrap;text-overflow:ellipsis;display:flex;align-items:center}
+.dev.past{opacity:.6}
+.dnow{position:absolute;left:52px;right:0;height:2px;background:#EA4335;z-index:2}
+.dnow::before{content:'';position:absolute;left:-6px;top:-5px;width:12px;height:12px;border-radius:6px;background:#EA4335}
 </style>
 <div class="stage">${body}</div><div class="blackout"></div>`;
     this._tick();
@@ -380,13 +434,14 @@ class MirrorPanel extends HTMLElement {
     if (!ids.length || (this._hass && !ids.some((id) => this._hass.states[id]))) { box.innerHTML = '<div class="empty">Calendar not connected yet</div>'; return; }
     if (this._events == null) { box.innerHTML = ''; return; }
     const all = this._events.filter((e) => e.allDay || e.end > now);
-    if (!all.length) { box.innerHTML = '<div class="empty">Nothing else today</div>'; box.classList.remove('fadeout'); return; }
+    if (!all.length && c.schedule !== 'day') { box.innerHTML = '<div class="empty">Nothing else today</div>'; box.classList.remove('fadeout'); return; }
     // Google Calendar style times: "9 – 10am", "11:30am – 12:30pm".
     const hm = (d) => `${d.getHours() % 12 || 12}${d.getMinutes() ? ':' + String(d.getMinutes()).padStart(2, '0') : ''}`;
     const ap = (d) => (d.getHours() < 12 ? 'am' : 'pm');
     const range = (a, b) => (ap(a) === ap(b) ? `${hm(a)} – ${hm(b)}${ap(b)}` : `${hm(a)}${ap(a)} – ${hm(b)}${ap(b)}`);
     const soon = (d) => { const m = Math.round((d - now) / 60000); return m < 60 ? `in ${m} min` : m < 180 ? `in ${Math.floor(m / 60)}h${m % 60 ? ' ' + (m % 60) + 'm' : ''}` : ''; };
     const next = all.find((e) => !e.allDay && e.start > now);
+    if (c.schedule === 'day') { this._drawDay(box, this._events, now, range, hm, ap); return; }
     if (c.layout === 'strip') {
       let html = '', lineDone = false;
       all.slice(0, 10).forEach((e) => {
@@ -404,6 +459,52 @@ class MirrorPanel extends HTMLElement {
       const t = e.allDay ? 'All day' : range(e.start, e.end);
       return `<div class="ev" style="border-color:${e.colour}"><div class="t">${t}${rel ? ` · <span class="gin">${rel}</span>` : ''}</div><div class="n" style="color:${e.colour}">${mpEsc(e.title)}</div></div>`;
     }).join('');
+  }
+  // Google Calendar "Day" page: hour lines, events as coloured blocks at their times, red now line.
+  _drawDay(box, events, now, range, hm, ap) {
+    const wd = this.$('.dwd'), dn = this.$('.dnum'), allBox = this.$('.dall');
+    if (wd) wd.textContent = now.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase();
+    if (dn) dn.textContent = now.getDate();
+    if (allBox) allBox.innerHTML = events.filter((e) => e.allDay).map((e) => `<div class="gpill" style="background:${e.colour}">${mpEsc(e.title)}</div>`).join('');
+    const timed = events.filter((e) => !e.allDay);
+    const day0 = new Date(now); day0.setHours(0, 0, 0, 0);
+    const hrs = (d) => (d - day0) / 3600000;
+    // Hours shown: 6 AM to midnight, stretched to fit any earlier event.
+    let h0 = 6, h1 = 24;
+    timed.forEach((e) => { h0 = Math.min(h0, Math.floor(Math.max(0, hrs(e.start)))); });
+    const H = box.clientHeight || 520, ph = H / (h1 - h0);
+    const y = (h) => (Math.min(h1, Math.max(h0, h)) - h0) * ph;
+    let html = '';
+    for (let h = h0 + 1; h < h1; h++) {
+      const lbl = `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
+      html += `<div class="dhr" style="top:${y(h)}px"></div>`;
+      if (ph >= 18 || h % 2 === 0) html += `<div class="dhl" style="top:${y(h)}px">${lbl}</div>`;
+    }
+    // Side by side when events overlap, like Google.
+    const items = timed.map((e) => ({ e, a: hrs(e.start), b: Math.max(hrs(e.end), hrs(e.start) + 0.25) })).sort((p, q) => p.a - q.a || q.b - p.b);
+    let group = [], groupEnd = -1;
+    const flush = () => {
+      const cols = [];
+      group.forEach((it) => { let k = cols.findIndex((end) => end <= it.a); if (k < 0) { k = cols.length; cols.push(0); } cols[k] = it.b; it.col = k; });
+      group.forEach((it) => { it.n = cols.length; });
+      group = [];
+    };
+    items.forEach((it) => { if (it.a >= groupEnd) flush(); group.push(it); groupEnd = Math.max(groupEnd, it.b); });
+    flush();
+    const W = (box.clientWidth || 420) - 56 - 4;
+    items.forEach((it) => {
+      const top = y(it.a), hgt = Math.max(18, y(it.b) - top - 1);
+      const w = W / it.n, left = 56 + it.col * w;
+      const e = it.e, past = e.end <= now ? ' past' : '';
+      const one = hgt < 38;
+      const t = one ? `${hm(e.start)}${ap(e.start)}` : range(e.start, e.end);
+      const ink = mpLight(e.colour) ? '#000' : '#fff';
+      html += `<div class="dev${one ? ' one' : ''}${past}" style="top:${top}px;height:${hgt}px;left:${left}px;width:${w - 2}px;background:${e.colour};color:${ink}">`
+        + (one ? `<span><b>${mpEsc(e.title)}</b>, <span class="dt">${t}</span></span>` : `<div><b>${mpEsc(e.title)}</b></div><div class="dt">${t}</div>`) + '</div>';
+    });
+    const nh = hrs(now);
+    if (nh >= h0 && nh <= h1) html += `<div class="dnow" style="top:${y(nh) - 1}px"></div>`;
+    box.innerHTML = html;
   }
 }
 
