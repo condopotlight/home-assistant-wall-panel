@@ -9,7 +9,9 @@
  *   look: his                # his = modern sans, cool white; hers = elegant serif, warm white
  *   name: Ali                # used in the greeting; leave out for a plain "Good morning"
  *   reminder: Make money     # optional gold line under the greeting
- *   schedule: list           # list = Google "Schedule" list; day = Google "Day" page (hour grid, His only)
+ *   schedule: list           # list = Google "Schedule" list; day = Google "Day" page (hour grid, His only).
+ *                            # day = one column on the left: clock, small weather + 3-day forecast, reminder,
+ *                            # then the day by the hour in plain dark boxes (no greeting)
  *   calendars:               # Google calendars added to Home Assistant (any calendar.* works)
  *     - calendar.ali
  *   weather: weather.toronto_forecast
@@ -79,9 +81,6 @@ function mpIcon(cond, colour, stroke) {
   return `<svg class="anim" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="${colour}" stroke-width="${stroke || 1.4}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 }
 
-// Light colours (yellow, cyan) get black text on the Day page, the rest white.
-const mpLight = (hex) => { const n = parseInt(String(hex).replace('#', ''), 16); return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 150; };
-
 const mpEsc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 class MirrorPanel extends HTMLElement {
@@ -105,6 +104,7 @@ class MirrorPanel extends HTMLElement {
     if (!this._root) return;
     if (first) this._loadEvents();
     this._weather();
+    this._forecast();
     this._relayStyler();
     const sw = this._config.screen_switch && hass.states[this._config.screen_switch];
     const bo = this.$('.blackout');
@@ -175,6 +175,7 @@ class MirrorPanel extends HTMLElement {
 
   disconnectedCallback() {
     if (this._msgBound) window.removeEventListener('message', this._msgBound);
+    if (this._fcUnsub) { this._fcUnsub.then((u) => u && u()).catch(() => {}); this._fcUnsub = null; }
     this._kiosk(false);
     clearInterval(this._clockT); clearInterval(this._calT);
     if (this._ro) { this._ro.disconnect(); this._ro = null; }
@@ -194,7 +195,7 @@ class MirrorPanel extends HTMLElement {
     const greet = '<div class="greet"></div>';
     const bright = `<div class="bright"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg><div class="bp"></div><div class="bbar"><i></i></div></div>`;
     const body = (c.layout === 'strip' && c.schedule === 'day'
-      ? `<div class="strip">${clock}${weather}${greet}${reminder}${styler}</div><div class="dayv"><div class="dhead"><div class="dwd"></div><div class="dnum"></div></div><div class="dall"></div><div class="events dgrid"></div></div>`
+      ? `<div class="strip dayl"><div class="dtop">${clock}<div class="wmini"><div class="now"><span class="wi"></span><span class="temp">--</span></div><div class="fc"></div></div></div>${reminder}<div class="dall"></div><div class="events dgrid"></div></div>`
       : c.layout === 'strip'
       ? `<div class="strip">${clock}${weather}${greet}${reminder}<div class="events"></div>${styler}</div>`
       : `<div class="top">${clock}<div class="mid">${greet}${reminder}</div>${weather}</div>
@@ -286,33 +287,46 @@ class MirrorPanel extends HTMLElement {
 .bottom .styler-wrap{width:400px;flex:none}
 .bottom .styler{height:300px}
 /* Brightness pop-up */
-.bright{position:absolute;top:50%;left:${c.layout === 'strip' ? '460px' : '50%'};transform:translate(-50%,-50%) scale(.96);display:flex;flex-direction:column;align-items:center;gap:14px;padding:28px 44px;border-radius:24px;background:#111;opacity:0;transition:opacity .4s ease,transform .4s ease;z-index:5;color:${L.ink}}
+.bright{position:absolute;top:50%;left:${c.layout === 'strip' ? '280px' : '50%'};transform:translate(-50%,-50%) scale(.96);display:flex;flex-direction:column;align-items:center;gap:14px;padding:28px 44px;border-radius:24px;background:#111;opacity:0;transition:opacity .4s ease,transform .4s ease;z-index:5;color:${L.ink}}
 .bright.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
 .bright svg{width:44px;height:44px}
 .bright .bp{font-family:${L.head};font-size:64px;font-weight:300;line-height:1}
 .bright .bbar{width:220px;height:8px;border-radius:4px;background:#333;overflow:hidden}
 .bright .bbar i{display:block;height:100%;background:${L.ink};border-radius:4px;transition:width .3s ease}
-/* His: Google Calendar "Day" page */
-.dayv{position:absolute;left:490px;top:40px;bottom:30px;width:410px;display:flex;flex-direction:column;animation:mpIn 1.4s cubic-bezier(.2,.7,.2,1) .5s both}
-.dhead{display:flex;flex-direction:column;align-items:flex-start;padding-left:56px;gap:4px;flex:none}
-.dwd{font-size:15px;font-weight:500;letter-spacing:.08em;color:#8AB4F8}
-.dnum{width:46px;height:46px;border-radius:23px;background:#8AB4F8;color:#000;font-size:24px;font-weight:500;display:flex;align-items:center;justify-content:center}
-.dall{display:flex;flex-direction:column;gap:3px;padding:8px 0 6px 56px;flex:none}
-.dall .gpill{font-size:16px;padding:3px 10px;border-radius:5px}
-.dgrid{position:relative;flex:1 1 auto;min-height:0;border-top:1px solid #3a3a3a}
-.dhr{position:absolute;left:56px;right:0;height:0;border-top:1px solid #333}
+/* His: Google Calendar "Day" page, all in one column on the left */
+.strip.dayl{width:560px;padding:36px 40px 26px;gap:14px}
+.dayl .dtop{display:flex;justify-content:space-between;align-items:flex-start;flex:none}
+.dayl .hm{font-size:76px}
+.dayl .date{font-size:22px}
+.wmini{display:flex;flex-direction:column;align-items:flex-end;gap:10px;padding-top:6px}
+.wmini .wi svg{width:30px;height:30px}
+.wmini .temp{font-size:36px}
+.wmini .now{gap:10px}
+.fc{display:flex;gap:16px}
+.fc .fd{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:13px;color:${L.dim}}
+.fc .fd svg{width:20px;height:20px}
+.fc .fd b{font-weight:500;color:${L.ink}}
+.dayl .reminder{flex:none}
+.dall{display:flex;flex-direction:column;gap:3px;padding-left:56px;flex:none}
+.dall:empty{display:none}
+.dall .gpill,.dev{background:#161616;border:1px solid #3a3a3a;color:#fff}
+.dall .gpill{font-size:16px;padding:3px 10px;border-radius:5px;font-weight:500}
+.dgrid{position:relative;flex:1 1 auto;min-height:0}
+.dhr{position:absolute;left:56px;right:0;height:0;border-top:1px solid #2a2a2a}
 .dhl{position:absolute;left:0;width:48px;text-align:right;font-size:12px;color:${L.dim};transform:translateY(-50%)}
-.dev{position:absolute;box-sizing:border-box;border-radius:5px;padding:2px 8px;overflow:hidden;color:#fff;font-size:15px;line-height:1.25;border:1px solid #000}
+.dev{position:absolute;box-sizing:border-box;border-radius:5px;padding:1px 8px;overflow:hidden;font-size:15px;line-height:1.25}
 .dev b{font-weight:500}
-.dev .dt{opacity:.9}
+.dev .dt{color:${L.dim}}
 .dev.one{white-space:nowrap;text-overflow:ellipsis;display:flex;align-items:center}
-.dev.past{opacity:.6}
+.dev.now{border-color:#8a8a8a}
+.dev.past{opacity:.45}
 .dnow{position:absolute;left:52px;right:0;height:2px;background:#EA4335;z-index:2}
 .dnow::before{content:'';position:absolute;left:-6px;top:-5px;width:12px;height:12px;border-radius:6px;background:#EA4335}
 </style>
 <div class="stage">${body}</div><div class="blackout"></div>`;
     this._tick();
     this._weather();
+    this._drawForecast();
     this._drawEvents();
     this._fit();
   }
@@ -368,7 +382,7 @@ class MirrorPanel extends HTMLElement {
       this.$('.date').textContent = d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
       const part = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : h < 22 ? 'Good evening' : 'Good night';
       const name = this._config.name ? `, ${this._config.name}` : '';
-      this.$('.greet').textContent = part + name;
+      if (this.$('.greet')) this.$('.greet').textContent = part + name;
       // Past events drop off as the day goes on; a new day reloads the calendar.
       const day = d.toDateString();
       if (this._day && this._day !== day) this._loadEvents();
@@ -395,7 +409,24 @@ class MirrorPanel extends HTMLElement {
     this.$('.wi').innerHTML = mpIcon(cond, MP_LOOKS[c.look].ink, MP_LOOKS[c.look].stroke);
     const parts = [MP_CONDITIONS[cond] || ''];
     if (hi != null && lo != null) parts.push(`High ${hi}° Low ${lo}°`);
-    this.$('.wtext').textContent = parts.filter(Boolean).join(' · ');
+    if (this.$('.wtext')) this.$('.wtext').textContent = parts.filter(Boolean).join(' · ');
+  }
+
+  // Next 3 days as tiny icons (Day page only). Home Assistant pushes forecast updates.
+  _forecast() {
+    const c = this._config, h = this._hass;
+    if (c.schedule !== 'day' || !h || !h.connection || this._fcUnsub || !h.states[c.weather]) return;
+    this._fcUnsub = h.connection.subscribeMessage((msg) => { this._fcList = msg.forecast || []; this._drawForecast(); },
+      { type: 'weather/subscribe_forecast', forecast_type: 'daily', entity_id: c.weather }).catch(() => { this._fcUnsub = null; });
+  }
+
+  _drawForecast() {
+    const box = this.$('.fc'), L = MP_LOOKS[this._config.look];
+    if (!box || !this._fcList) return;
+    const today = new Date(); today.setHours(23, 59, 59, 0);
+    const days = this._fcList.filter((f) => new Date(f.datetime) > today).slice(0, 3);
+    const r = (v) => (v == null ? '' : `${Math.round(v)}°`);
+    box.innerHTML = days.map((f) => `<div class="fd"><span>${new Date(f.datetime).toLocaleDateString('en-US', { weekday: 'short' })}</span>${mpIcon(f.condition, L.ink, L.stroke)}<span><b>${r(f.temperature)}</b> ${r(f.templow)}</span></div>`).join('');
   }
 
   // ------------------------------------------------------------ calendar
@@ -465,17 +496,17 @@ class MirrorPanel extends HTMLElement {
     const wd = this.$('.dwd'), dn = this.$('.dnum'), allBox = this.$('.dall');
     if (wd) wd.textContent = now.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase();
     if (dn) dn.textContent = now.getDate();
-    if (allBox) allBox.innerHTML = events.filter((e) => e.allDay).map((e) => `<div class="gpill" style="background:${e.colour}">${mpEsc(e.title)}</div>`).join('');
+    if (allBox) allBox.innerHTML = events.filter((e) => e.allDay).map((e) => `<div class="gpill">${mpEsc(e.title)}</div>`).join('');
     const timed = events.filter((e) => !e.allDay);
     const day0 = new Date(now); day0.setHours(0, 0, 0, 0);
     const hrs = (d) => (d - day0) / 3600000;
     // Hours shown: 6 AM to midnight, stretched to fit any earlier event.
     let h0 = 6, h1 = 24;
     timed.forEach((e) => { h0 = Math.min(h0, Math.floor(Math.max(0, hrs(e.start)))); });
-    const H = box.clientHeight || 520, ph = H / (h1 - h0);
-    const y = (h) => (Math.min(h1, Math.max(h0, h)) - h0) * ph;
+    const pad = 9, H = (box.clientHeight || 420) - pad, ph = H / (h1 - h0);
+    const y = (h) => pad + (Math.min(h1, Math.max(h0, h)) - h0) * ph;
     let html = '';
-    for (let h = h0 + 1; h < h1; h++) {
+    for (let h = h0; h < h1; h++) {
       const lbl = `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
       html += `<div class="dhr" style="top:${y(h)}px"></div>`;
       if (ph >= 18 || h % 2 === 0) html += `<div class="dhl" style="top:${y(h)}px">${lbl}</div>`;
@@ -495,11 +526,10 @@ class MirrorPanel extends HTMLElement {
     items.forEach((it) => {
       const top = y(it.a), hgt = Math.max(18, y(it.b) - top - 1);
       const w = W / it.n, left = 56 + it.col * w;
-      const e = it.e, past = e.end <= now ? ' past' : '';
+      const e = it.e, past = e.end <= now ? ' past' : e.start <= now ? ' now' : '';
       const one = hgt < 38;
       const t = one ? `${hm(e.start)}${ap(e.start)}` : range(e.start, e.end);
-      const ink = mpLight(e.colour) ? '#000' : '#fff';
-      html += `<div class="dev${one ? ' one' : ''}${past}" style="top:${top}px;height:${hgt}px;left:${left}px;width:${w - 2}px;background:${e.colour};color:${ink}">`
+      html += `<div class="dev${one ? ' one' : ''}${past}" style="top:${top}px;height:${hgt}px;left:${left}px;width:${w - 2}px">`
         + (one ? `<span><b>${mpEsc(e.title)}</b>, <span class="dt">${t}</span></span>` : `<div><b>${mpEsc(e.title)}</b></div><div class="dt">${t}</div>`) + '</div>';
     });
     const nh = hrs(now);
