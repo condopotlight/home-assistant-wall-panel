@@ -42,8 +42,7 @@ cat > ~/mirror/mirror-agent.py <<'PY'
 Settings live in ~/mirror/settings.json (made by mirror-setup.sh):
   {"ha": "http://10.0.0.101", "token": "<long-lived token>",
    "rotate": "inverted",
-   "brightness": "input_number.mirror_brightness",
-     "screens": [{"name": "his", "url": "/mirror-his/screen", "switch": "input_boolean.mirror_his_screen"},
+   "screens": [{"name": "his", "url": "/mirror-his/screen", "switch": "input_boolean.mirror_his_screen"},
                {"name": "hers", "url": "/mirror-hers/screen", "switch": "input_boolean.mirror_hers_screen"}]}
 Without a token both screens simply stay on.
 """
@@ -147,8 +146,8 @@ class Agent:
                                          headers={'Authorization': f'Bearer {token}'})
             with urllib.request.urlopen(req, timeout=3) as r:
                 return json.load(r).get('state') != 'off'
-        except Exception as e:  # HA restarting or switch missing: keep what we have
-            return self.state.get(entity, True)
+        except Exception:  # HA restarting or switch missing: keep what we have
+            return None
 
     def place(self):
         """Where each screen sits on the desktop: His at 0, Hers to the right of it."""
@@ -159,31 +158,56 @@ class Agent:
             x += o['width']
         return outs
 
-    def screen_on(self, scr, out):
-        rot = self.cfg.get('rotate', 'inverted')
-        subprocess.run(['xrandr', '--output', out['name'], '--auto', '--rotate', rot,
-                        '--pos', f"{out['x']}x0"])
-        subprocess.run(['xrandr', '--output', out['name'], '--set', 'Broadcast RGB', 'Full'],
-                       stderr=subprocess.DEVNULL)
-        time.sleep(2)
-        self.close(scr)
+    def launch(self, scr, out):
+        """Open this screen's full-screen browser on its own monitor."""
+        prof = f"{HOME}/.config/mirror-profile-{scr['name']}"
+        # Chromium remembers where its window was; point that memory at the right monitor too.
+        pref = os.path.join(prof, 'Default', 'Preferences')
+        try:
+            with open(pref) as f:
+                pj = json.load(f)
+            wp = pj.setdefault('browser', {}).setdefault('window_placement', {})
+            wp.update({'left': out['x'], 'top': 0, 'right': out['x'] + out['width'], 'bottom': 1080, 'maximized': False})
+            for k in list(pj.get('browser', {}).get('app_window_placement', {}) or {}):
+                pj['browser']['app_window_placement'][k].update({'left': out['x'], 'top': 0, 'right': out['x'] + out['width'], 'bottom': 1080})
+            with open(pref, 'w') as f:
+                json.dump(pj, f)
+        except Exception:
+            pass
         url = self.cfg['ha'] + scr['url']
         subprocess.Popen([self.browser, '--kiosk', f'--app={url}', f"--window-position={out['x']},0",
-                          f"--user-data-dir={HOME}/.config/mirror-profile-{scr['name']}",
+                          f"--window-size={out['width']},1080", f"--user-data-dir={prof}",
                           '--noerrdialogs', '--disable-infobars', '--no-first-run', '--password-store=basic',
                           '--disable-session-crashed-bubble', '--disable-features=Translate',
                           '--check-for-update-interval=31536000'],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-        log(scr['name'], 'on', out['name'])
 
-    def screen_off(self, scr, out):
-        self.close(scr)
-        subprocess.run(['xrandr', '--output', out['name'], '--off'])
-        log(scr['name'], 'off', out['name'])
+    def apply(self, want, outs):
+        """Set every monitor on/off in one go, then reopen the browsers on the screens that are on.
 
-    def close(self, scr):
-        subprocess.run(['pkill', '-f', f"mirror-profile-{scr['name']}"])
+        Switching one HDMI port off makes the desktop rearrange, which can push the other screen's
+        window onto the wrong monitor, so both browsers are reopened in their places every time.
+        """
+        rot = self.cfg.get('rotate', 'inverted')
+        subprocess.run(['pkill', '-f', 'mirror-profile-'])
         time.sleep(1)
+        cmd = ['xrandr']
+        for i, out in enumerate(outs):
+            if want[i]:
+                cmd += ['--output', out['name'], '--auto', '--rotate', rot, '--pos', f"{out['x']}x0"]
+            else:
+                cmd += ['--output', out['name'], '--off']
+        subprocess.run(cmd)
+        for i, out in enumerate(outs):
+            if want[i]:
+                subprocess.run(['xrandr', '--output', out['name'], '--set', 'Broadcast RGB', 'Full'],
+                               stderr=subprocess.DEVNULL)
+        time.sleep(2)
+        for i, scr in enumerate(self.cfg['screens'][:len(outs)]):
+            log(scr['name'], 'on' if want[i] else 'off', outs[i]['name'])
+            if want[i]:
+                self.launch(scr, outs[i])
+                time.sleep(4)
 
     def run(self):
         for cmd in (['xset', 's', 'off'], ['xset', 's', 'noblank'], ['xset', '-dpms']):
@@ -192,18 +216,15 @@ class Agent:
         if not self.browser:
             log('Chromium is not installed')
             return
-        first = True
+        last = None
         while True:
-            outs = self.place()
-            for i, scr in enumerate(self.cfg['screens'][:len(outs)]):
-                want = self.ha_on(scr.get('switch'))
-                key = scr.get('switch') or scr['name']
-                if first or self.state.get(key) != want:
-                    (self.screen_on if want else self.screen_off)(scr, outs[i])
-                    self.state[key] = want
-                    if first and want:
-                        time.sleep(3)
-            first = False
+            outs = self.place()[:2]
+            scrs = self.cfg['screens'][:len(outs)]
+            got = [self.ha_on(s.get('switch')) for s in scrs]
+            want = [g if g is not None else (last[i] if last and i < len(last) else True) for i, g in enumerate(got)]
+            if want != last:
+                self.apply(want, outs)
+                last = want
             self.brightness()
             time.sleep(0.5)
 
