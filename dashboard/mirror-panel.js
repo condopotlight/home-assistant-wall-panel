@@ -15,10 +15,12 @@
  *   temperature: sensor.toronto_temperature
  *   high: sensor.toronto_high_temperature
  *   low: sensor.toronto_low_temperature
- *   styler_url: ''           # optional web page shown in a small box (the Styler app)
+ *   styler_url: ''           # optional web page shown in a box (the Styler app, e.g. ...?mode=mirror)
+ *   styler_shuffle: input_button.styler_shuffle         # pressing it shuffles the Styler outfit
+ *   styler_next: input_button.styler_next_category      # pressing it moves to the next category
  *   kiosk: true              # hide HA's top bar and sidebar (add ?kiosk=off to the address to undo)
  */
-const MP_VERSION = '1.0';
+const MP_VERSION = '1.1';
 
 const MP_DEFAULTS = {
   layout: 'strip',
@@ -31,6 +33,8 @@ const MP_DEFAULTS = {
   high: 'sensor.toronto_high_temperature',
   low: 'sensor.toronto_low_temperature',
   styler_url: '',
+  styler_shuffle: 'input_button.styler_shuffle',
+  styler_next: 'input_button.styler_next_category',
   kiosk: true,
 };
 
@@ -89,6 +93,25 @@ class MirrorPanel extends HTMLElement {
     if (!this._root) return;
     if (first) this._loadEvents();
     this._weather();
+    this._relayStyler();
+  }
+
+  // Pico / Home Assistant buttons -> the Styler app inside the box.
+  _relayStyler() {
+    const c = this._config, h = this._hass;
+    if (!c.styler_url || !h) return;
+    const seen = this._stylerSeen || (this._stylerSeen = {});
+    [['styler_shuffle', { action: 'shuffle' }], ['styler_next', { action: 'occasion', value: 'next' }]].forEach(([k, msg]) => {
+      const st = c[k] && h.states[c[k]];
+      if (!st) return;
+      if (seen[k] !== undefined && seen[k] !== st.state) this._stylerSend(msg);
+      seen[k] = st.state;
+    });
+  }
+
+  _stylerSend(msg) {
+    const f = this.$('.styler iframe');
+    if (f && f.contentWindow) f.contentWindow.postMessage(Object.assign({ type: 'styler' }, msg), '*');
   }
 
   getCardSize() { return 12; }
@@ -106,9 +129,15 @@ class MirrorPanel extends HTMLElement {
     this._calT = setInterval(() => this._loadEvents(), 5 * 60 * 1000);
     if (this._hass) { this._loadEvents(); this._weather(); }
     this._kiosk(true);
+    window.addEventListener('message', this._msgBound = (e) => {
+      const f = this.$('.styler iframe');
+      if (!f || e.source !== f.contentWindow || !e.data || e.data.type !== 'styler') return;
+      if (e.data.occasion) this.$('.styler-cap').textContent = e.data.occasion;
+    });
   }
 
   disconnectedCallback() {
+    if (this._msgBound) window.removeEventListener('message', this._msgBound);
     this._kiosk(false);
     clearInterval(this._clockT); clearInterval(this._calT);
     if (this._ro) { this._ro.disconnect(); this._ro = null; }
@@ -122,7 +151,7 @@ class MirrorPanel extends HTMLElement {
   _render() {
     const c = this._config, L = MP_LOOKS[c.look];
     const reminder = c.reminder ? `<div class="reminder"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>${mpEsc(c.reminder)}</span></div>` : '';
-    const styler = c.styler_url ? `<div class="styler"><iframe src="${mpEsc(c.styler_url)}" title="Styler" loading="lazy"></iframe></div>` : '';
+    const styler = c.styler_url ? `<div class="styler-wrap"><div class="styler-cap"></div><div class="styler"><iframe src="${mpEsc(c.styler_url)}" title="Styler"></iframe></div></div>` : '';
     const clock = '<div class="clock"><div class="time"><span class="hm"></span><span class="ap"></span></div><div class="date"></div></div>';
     const weather = '<div class="weather"><div class="now"><span class="wi"></span><span class="temp">--</span></div><div class="wtext"></div></div>';
     const greet = '<div class="greet"></div>';
@@ -146,7 +175,9 @@ class MirrorPanel extends HTMLElement {
 .greet{font-family:${L.head};font-size:34px}
 .reminder{display:flex;align-items:center;gap:12px;font-size:22px;color:#F6BF26}
 .reminder svg{width:22px;height:22px;flex:none}
-.styler{border:1px solid #333;border-radius:14px;overflow:hidden;background:#000}
+.styler{border-radius:14px;overflow:hidden;background:#000}
+.styler-wrap{display:flex;flex-direction:column;gap:8px}
+.styler-cap{font-size:18px;color:${L.dim};letter-spacing:.08em;text-transform:uppercase;min-height:22px}
 .styler iframe{border:0;width:100%;height:100%;display:block;background:#000}
 .empty{color:${L.dim};font-size:22px}
 .dot{width:12px;height:12px;border-radius:6px;flex:none}
@@ -159,7 +190,8 @@ class MirrorPanel extends HTMLElement {
 .strip .ev{display:flex;align-items:center;gap:14px;font-size:21px}
 .strip .ev .t{color:${L.dim};min-width:96px;flex:none}
 .strip .ev .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.strip .styler{flex:1 1 auto;min-height:120px}
+.strip .styler-wrap{flex:1 1 auto;min-height:140px}
+.strip .styler{flex:1 1 auto}
 /* Hers: top and bottom bands */
 .top{position:absolute;left:56px;right:56px;top:44px;display:flex;justify-content:space-between;align-items:flex-start;gap:32px}
 .top .hm{font-size:96px}
@@ -172,7 +204,8 @@ class MirrorPanel extends HTMLElement {
 .bottom .ev{flex:0 1 calc((100% - 84px) / 4);min-width:0;border-top:4px solid;padding-top:12px}
 .bottom .ev .t{color:${L.dim};font-size:20px}
 .bottom .ev .n{font-size:26px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bottom .styler{width:300px;height:170px;flex:none}
+.bottom .styler-wrap{width:400px;flex:none}
+.bottom .styler{height:300px}
 </style>
 <div class="stage">${body}</div>`;
     this._tick();
