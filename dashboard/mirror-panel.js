@@ -383,7 +383,7 @@ class MirrorPanel extends HTMLElement {
       const part = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : h < 22 ? 'Good evening' : 'Good night';
       const name = this._config.name ? `, ${this._config.name}` : '';
       if (this.$('.greet')) this.$('.greet').textContent = part + name;
-      if (this._hass && !this._fcList) { this._fcUnsub = null; this._forecast(); } // forecast not in yet: ask again
+      if (this._hass && !this._fcList) this._forecast(); // forecast not in yet: ask again
       // Past events drop off as the day goes on; a new day reloads the calendar.
       const day = d.toDateString();
       if (this._day && this._day !== day) this._loadEvents();
