@@ -20,7 +20,7 @@
  *   styler_next: input_button.styler_next_category      # pressing it moves to the next category
  *   kiosk: true              # hide HA's top bar and sidebar (add ?kiosk=off to the address to undo)
  */
-const MP_VERSION = '1.1';
+const MP_VERSION = '1.2';
 
 const MP_DEFAULTS = {
   layout: 'strip',
@@ -42,9 +42,9 @@ const MP_DEFAULTS = {
 const MP_COLOURS = ['#4F9BFF', '#33B679', '#F4511E', '#B26CE0', '#F6BF26', '#E67C73', '#3FC7D9'];
 
 const MP_LOOKS = {
-  his: { ink: '#F2F5F7', dim: '#9AA4AD', head: "'Space Grotesk', sans-serif", body: "'Inter', sans-serif",
+  his: { ink: '#F2F5F7', dim: '#C9D1D8', stroke: 2, head: "'Space Grotesk', sans-serif", body: "'Inter', sans-serif",
     fonts: 'family=Space+Grotesk:wght@300;500&family=Inter:wght@400;500' },
-  hers: { ink: '#FFF4EA', dim: '#B8A99B', head: "'Cormorant Garamond', serif", body: "'Inter', sans-serif",
+  hers: { ink: '#FFF4EA', dim: '#B8A99B', stroke: 1.4, head: "'Cormorant Garamond', serif", body: "'Inter', sans-serif",
     fonts: 'family=Cormorant+Garamond:wght@400;500&family=Inter:wght@400;500' },
 };
 
@@ -54,7 +54,7 @@ const MP_CONDITIONS = {
   rainy: 'Rain', snowy: 'Snow', 'snowy-rainy': 'Sleet', sunny: 'Sunny', windy: 'Windy', 'windy-variant': 'Windy',
 };
 
-function mpIcon(cond, colour) {
+function mpIcon(cond, colour, stroke) {
   const cloud = 'M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 2A3 3 0 0 0 7 18z';
   const p = {
     sunny: '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>',
@@ -68,7 +68,7 @@ function mpIcon(cond, colour) {
   };
   p['lightning-rainy'] = p.lightning; p['snowy-rainy'] = p.snowy; p.hail = p.snowy;
   const d = p[cond] || `<path d="${cloud}"/>`;
-  return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="${colour}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="${colour}" stroke-width="${stroke || 1.4}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 }
 
 const mpEsc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -150,13 +150,13 @@ class MirrorPanel extends HTMLElement {
 
   _render() {
     const c = this._config, L = MP_LOOKS[c.look];
-    const reminder = c.reminder ? `<div class="reminder"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>${mpEsc(c.reminder)}</span></div>` : '';
+    const reminder = c.reminder ? `<div class="reminder"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg><span>${mpEsc(c.reminder)}</span></div>` : '';
     const styler = c.styler_url ? `<div class="styler-wrap"><div class="styler-cap"></div><div class="styler"><iframe src="${mpEsc(c.styler_url)}" title="Styler"></iframe></div></div>` : '';
     const clock = '<div class="clock"><div class="time"><span class="hm"></span><span class="ap"></span></div><div class="date"></div></div>';
     const weather = '<div class="weather"><div class="now"><span class="wi"></span><span class="temp">--</span></div><div class="wtext"></div></div>';
     const greet = '<div class="greet"></div>';
     const body = c.layout === 'strip'
-      ? `<div class="strip">${clock}${weather}<div class="rule"></div>${greet}${reminder}<div class="events"></div>${styler}</div>`
+      ? `<div class="strip">${clock}${weather}${greet}${reminder}<div class="events"></div>${styler}</div>`
       : `<div class="top">${clock}<div class="mid">${greet}${reminder}</div>${weather}</div>
          <div class="bottom"><div class="events"></div>${styler}</div>`;
 
@@ -182,14 +182,19 @@ class MirrorPanel extends HTMLElement {
 .empty{color:${L.dim};font-size:22px}
 .dot{width:12px;height:12px;border-radius:6px;flex:none}
 /* His: side strip */
-.strip{position:absolute;left:0;top:0;bottom:0;width:400px;box-sizing:border-box;padding:40px;display:flex;flex-direction:column;gap:18px}
-.strip .hm{font-size:92px}
-.strip .greet{font-size:30px}
+.strip{position:absolute;left:0;top:0;bottom:0;width:520px;box-sizing:border-box;padding:40px 40px 36px;display:flex;flex-direction:column;gap:18px}
+.strip .hm{font-size:84px}
+.strip .temp{font-size:56px}
+.strip .wi svg{width:40px;height:40px}
+.strip .greet{font-size:32px;margin-top:8px}
 .strip .rule{height:1px;background:#2a2a2a;flex:none}
-.strip .events{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:hidden}
-.strip .ev{display:flex;align-items:center;gap:14px;font-size:21px}
-.strip .ev .t{color:${L.dim};min-width:96px;flex:none}
-.strip .ev .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.strip .events{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:hidden;margin-top:6px}
+.strip .ev{display:flex;align-items:baseline;gap:14px;font-size:22px;line-height:1.25}
+.strip .ev .dot{align-self:flex-start;margin-top:7px}
+.strip .ev.now{font-size:26px;font-weight:500}
+.strip .more{font-size:20px;color:${L.dim};padding-left:26px}
+.strip .ev .t{color:${L.dim};width:108px;flex:none}
+.strip .ev .n{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .strip .styler-wrap{flex:1 1 auto;min-height:140px}
 .strip .styler{flex:1 1 auto}
 /* Hers: top and bottom bands */
@@ -282,7 +287,7 @@ class MirrorPanel extends HTMLElement {
     if (key === this._wKey) return;
     this._wKey = key;
     this.$('.temp').textContent = t == null ? '--' : `${t}°`;
-    this.$('.wi').innerHTML = mpIcon(cond, MP_LOOKS[c.look].ink);
+    this.$('.wi').innerHTML = mpIcon(cond, MP_LOOKS[c.look].ink, MP_LOOKS[c.look].stroke);
     const parts = [MP_CONDITIONS[cond] || ''];
     if (hi != null && lo != null) parts.push(`High ${hi}° Low ${lo}°`);
     this.$('.wtext').textContent = parts.filter(Boolean).join(' · ');
@@ -323,16 +328,19 @@ class MirrorPanel extends HTMLElement {
     const ids = (c.calendars || []).map((x) => (typeof x === 'string' ? x : x.entity));
     if (!ids.length || (this._hass && !ids.some((id) => this._hass.states[id]))) { box.innerHTML = '<div class="empty">Calendar not connected yet</div>'; return; }
     if (this._events == null) { box.innerHTML = ''; return; }
-    const max = c.layout === 'strip' ? 7 : 4;
-    const left = this._events.filter((e) => e.allDay || e.end > now).slice(0, max);
+    const max = c.layout === 'strip' ? 6 : 4;
+    const all = this._events.filter((e) => e.allDay || e.end > now);
+    const left = all.slice(0, max);
+    const more = all.length - left.length;
     const fmt = (d) => { const hh = d.getHours(), mm = d.getMinutes(); return `${hh % 12 || 12}${mm ? ':' + String(mm).padStart(2, '0') : ''} ${hh < 12 ? 'AM' : 'PM'}`; };
     if (!left.length) { box.innerHTML = '<div class="empty">Nothing else today</div>'; return; }
     box.innerHTML = left.map((e) => {
-      const t = e.allDay ? 'All day' : (e.start <= now ? 'Now' : fmt(e.start));
+      const on = !e.allDay && e.start <= now;
+      const t = e.allDay ? 'All day' : (on ? 'Now' : fmt(e.start));
       return c.layout === 'strip'
-        ? `<div class="ev"><span class="dot" style="background:${e.colour}"></span><span class="t">${t}</span><span class="n" style="color:${e.colour}">${mpEsc(e.title)}</span></div>`
+        ? `<div class="ev${on ? ' now' : ''}"><span class="dot" style="background:${e.colour}"></span><span class="t">${t}</span><span class="n" style="color:${e.colour}">${mpEsc(e.title)}</span></div>`
         : `<div class="ev" style="border-color:${e.colour}"><div class="t">${t}</div><div class="n" style="color:${e.colour}">${mpEsc(e.title)}</div></div>`;
-    }).join('');
+    }).join('') + (more > 0 && c.layout === 'strip' ? `<div class="more">+${more} more today</div>` : '');
   }
 }
 
