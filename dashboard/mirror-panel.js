@@ -26,7 +26,7 @@
  *   screen_switch: input_boolean.mirror_his_screen   # off = this dashboard goes fully black
  *   kiosk: true              # hide HA's top bar and sidebar (add ?kiosk=off to the address to undo)
  */
-const MP_VERSION = '1.6';
+const MP_VERSION = '1.6.1';
 
 const MP_DEFAULTS = {
   layout: 'strip',
@@ -164,7 +164,7 @@ class MirrorPanel extends HTMLElement {
     this._tick();
     this._clockT = setInterval(() => this._tick(), 1000);
     this._calT = setInterval(() => this._loadEvents(), 5 * 60 * 1000);
-    if (this._hass) { this._loadEvents(); this._weather(); }
+    if (this._hass) { this._loadEvents(); this._weather(); this._forecast(); }
     this._kiosk(true);
     window.addEventListener('message', this._msgBound = (e) => {
       const f = this.$('.styler iframe');
@@ -383,6 +383,7 @@ class MirrorPanel extends HTMLElement {
       const part = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : h < 22 ? 'Good evening' : 'Good night';
       const name = this._config.name ? `, ${this._config.name}` : '';
       if (this.$('.greet')) this.$('.greet').textContent = part + name;
+      if (this._hass && !this._fcList) { this._fcUnsub = null; this._forecast(); } // forecast not in yet: ask again
       // Past events drop off as the day goes on; a new day reloads the calendar.
       const day = d.toDateString();
       if (this._day && this._day !== day) this._loadEvents();
@@ -416,8 +417,10 @@ class MirrorPanel extends HTMLElement {
   _forecast() {
     const c = this._config, h = this._hass;
     if (c.schedule !== 'day' || !h || !h.connection || this._fcUnsub || !h.states[c.weather]) return;
-    this._fcUnsub = h.connection.subscribeMessage((msg) => { this._fcList = msg.forecast || []; this._drawForecast(); },
-      { type: 'weather/subscribe_forecast', forecast_type: 'daily', entity_id: c.weather }).catch(() => { this._fcUnsub = null; });
+    const sub = h.connection.subscribeMessage((msg) => { this._fcList = msg.forecast || []; this._drawForecast(); },
+      { type: 'weather/subscribe_forecast', forecast_type: 'daily', entity_id: c.weather });
+    this._fcUnsub = sub;
+    sub.catch(() => { if (this._fcUnsub === sub) this._fcUnsub = null; });
   }
 
   _drawForecast() {
