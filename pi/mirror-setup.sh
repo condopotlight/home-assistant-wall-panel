@@ -1,21 +1,21 @@
 #!/bin/bash
 # One-time setup for the ensuite mirror screens (Raspberry Pi 5, Raspberry Pi OS desktop).
-# Run on the Pi in a Terminal:
-#   curl -sL https://raw.githubusercontent.com/condopotlight/home-assistant-wall-panel/main/pi/mirror-setup.sh | bash
+# Run on the Pi (or over SSH):
+#   curl -sL https://raw.githubusercontent.com/condopotlight/home-assistant-wall-panel/<commit>/pi/mirror-setup.sh | bash
 # What it does:
-#   - screen on HDMI 0 (next to the power port) shows Mirror His,
-#     screen on HDMI 1 shows Mirror Hers, both full screen, from power-on
-#   - turns off screen blanking and hides the mouse pointer
-#   - switches the desktop to X11, which can place one window on each screen
-# Change the addresses in ~/mirror/start.sh if needed.
+#   - screen on HDMI 0 (next to the power port) shows Mirror His, HDMI 1 shows Mirror Hers,
+#     both full screen and upside down (the monitors are mounted inverted), from power-on
+#   - true black, no screen blanking, no mouse pointer
+#   - each screen can be switched off from Home Assistant (input_boolean.mirror_his_screen /
+#     input_boolean.mirror_hers_screen), e.g. with a Pico remote
+# Safe to run again; it keeps the saved logins and the Home Assistant token.
+# NOTE: pi/mirror-agent.py is pasted in below; edit that file and re-run make, keep them the same.
 set -e
 HA="${HA:-http://10.0.0.101}"
-ROTATE="${ROTATE:-inverted}"   # screens are mounted upside down; use normal to undo
 
-echo "== Installing helpers =="
+echo "== Installing helpers and the Chromium browser (a few minutes) =="
 sudo apt-get update -qq
-sudo apt-get install -y -qq unclutter x11-xserver-utils >/dev/null
-echo "== Installing the Chromium browser (a few minutes) =="
+sudo apt-get install -y -qq unclutter x11-xserver-utils python3 >/dev/null
 sudo apt-get install -y -qq chromium >/dev/null || sudo apt-get install -y -qq chromium-browser >/dev/null
 
 echo "== Desktop settings =="
@@ -23,57 +23,180 @@ sudo raspi-config nonint do_wayland W1 || true   # X11
 sudo raspi-config nonint do_blanking 1 || true   # never blank the screens
 
 mkdir -p ~/mirror ~/.config/autostart
-cat > ~/mirror/start.sh <<SCRIPT
-#!/bin/bash
-# Starts one full-screen browser per screen. Made by mirror-setup.sh.
-HIS="$HA/mirror-his/screen"
-HERS="$HA/mirror-hers/screen"
-export DISPLAY=:0
-exec >\$HOME/mirror/log.txt 2>&1
-set -x
-sleep 8
-xset s off; xset s noblank; xset -dpms
-# The monitors are mounted upside down behind the mirrors: turn the picture over.
-for o in \$(xrandr | awk '/ connected/{print \$1}'); do
-  xrandr --output \$o --rotate $ROTATE
-  # Send true black (full range). With limited range, black shows as dark grey.
-  xrandr --output \$o --set "Broadcast RGB" "Full" 2>/dev/null || true
-done
-sleep 2
-unclutter -idle 0.5 -root &
-BROWSER=\$(command -v chromium || command -v chromium-browser)
-[ -z "\$BROWSER" ] && { echo "Chromium is not installed"; exit 1; }
-pkill -f mirror-profile- || true
-# Screens sorted by port: HDMI-1 (next to power) first.
-mapfile -t MONS < <(xrandr --listmonitors | awk 'NR>1 {print \$4, \$3}' | sort)
-i=0
-for m in "\${MONS[@]}"; do
-  geo=\${m#* }                       # e.g. 1920/597x1080/336+0+0
-  x=\$(echo "\$geo" | cut -d+ -f2); y=\$(echo "\$geo" | cut -d+ -f3)
-  if [ \$i -eq 0 ]; then url=\$HIS; name=his; else url=\$HERS; name=hers; fi
-  "\$BROWSER" --kiosk --app="\$url" --window-position=\$x,\$y \\
-    --user-data-dir=\$HOME/.config/mirror-profile-\$name \\
-    --noerrdialogs --disable-infobars --no-first-run --password-store=basic \\
-    --disable-session-crashed-bubble --disable-features=Translate \\
-    --check-for-update-interval=31536000 >/dev/null 2>&1 &
-  i=\$((i+1))
-  [ \$i -ge 2 ] && break
-  sleep 3
-done
-SCRIPT
-chmod +x ~/mirror/start.sh
+cat > ~/mirror/mirror-agent.py <<'PY'
+#!/usr/bin/env python3
+"""Runs the two mirror screens on the Pi and lets Home Assistant switch each one on and off.
 
+- Turns the picture upside down (the monitors are mounted inverted) and sends true black.
+- Opens one full-screen browser per screen: first HDMI port = His, second = Hers.
+- Every second it reads two Home Assistant switches. When a switch goes off, that screen's
+  browser closes and the HDMI port stops sending a picture, so the monitor goes to sleep
+  (backlight dark). When it goes on, the port and the browser come back.
+
+Settings live in ~/mirror/settings.json (made by mirror-setup.sh):
+  {"ha": "http://10.0.0.101", "token": "<long-lived token>",
+   "rotate": "inverted",
+   "screens": [{"name": "his", "url": "/mirror-his/screen", "switch": "input_boolean.mirror_his_screen"},
+               {"name": "hers", "url": "/mirror-hers/screen", "switch": "input_boolean.mirror_hers_screen"}]}
+Without a token both screens simply stay on.
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import time
+import urllib.request
+
+HOME = os.path.expanduser('~')
+SETTINGS = os.path.join(HOME, 'mirror', 'settings.json')
+os.environ.setdefault('DISPLAY', ':0')
+
+
+def log(*a):
+    print(time.strftime('%H:%M:%S'), *a, flush=True)
+
+
+def sh(*cmd):
+    return subprocess.run(cmd, capture_output=True, text=True).stdout
+
+
+def outputs():
+    """Connected outputs in port order, with their preferred width."""
+    found = []
+    name = None
+    for line in sh('xrandr', '--query').splitlines():
+        m = re.match(r'^(\S+) connected', line)
+        if m:
+            name = m.group(1)
+            found.append({'name': name, 'width': 1920})
+            continue
+        if re.match(r'^\S', line):
+            name = None
+            continue
+        m = re.match(r'^\s+(\d+)x(\d+)\s.*\+', line)
+        if name and m:
+            found[-1]['width'] = int(m.group(1))
+            name = None
+    return sorted(found, key=lambda o: o['name'])
+
+
+class Agent:
+    def __init__(self):
+        with open(SETTINGS) as f:
+            self.cfg = json.load(f)
+        self.browser = shutil.which('chromium') or shutil.which('chromium-browser')
+        self.state = {}
+
+    def ha_on(self, entity):
+        token = self.cfg.get('token')
+        if not token or not entity:
+            return True
+        try:
+            req = urllib.request.Request(f"{self.cfg['ha']}/api/states/{entity}",
+                                         headers={'Authorization': f'Bearer {token}'})
+            with urllib.request.urlopen(req, timeout=3) as r:
+                return json.load(r).get('state') != 'off'
+        except Exception as e:  # HA restarting or switch missing: keep what we have
+            return self.state.get(entity, True)
+
+    def place(self):
+        """Where each screen sits on the desktop: His at 0, Hers to the right of it."""
+        outs = outputs()
+        x = 0
+        for i, o in enumerate(outs[:2]):
+            o['x'] = x
+            x += o['width']
+        return outs
+
+    def screen_on(self, scr, out):
+        rot = self.cfg.get('rotate', 'inverted')
+        subprocess.run(['xrandr', '--output', out['name'], '--auto', '--rotate', rot,
+                        '--pos', f"{out['x']}x0"])
+        subprocess.run(['xrandr', '--output', out['name'], '--set', 'Broadcast RGB', 'Full'],
+                       stderr=subprocess.DEVNULL)
+        time.sleep(2)
+        self.close(scr)
+        url = self.cfg['ha'] + scr['url']
+        subprocess.Popen([self.browser, '--kiosk', f'--app={url}', f"--window-position={out['x']},0",
+                          f"--user-data-dir={HOME}/.config/mirror-profile-{scr['name']}",
+                          '--noerrdialogs', '--disable-infobars', '--no-first-run', '--password-store=basic',
+                          '--disable-session-crashed-bubble', '--disable-features=Translate',
+                          '--check-for-update-interval=31536000'],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        log(scr['name'], 'on', out['name'])
+
+    def screen_off(self, scr, out):
+        self.close(scr)
+        subprocess.run(['xrandr', '--output', out['name'], '--off'])
+        log(scr['name'], 'off', out['name'])
+
+    def close(self, scr):
+        subprocess.run(['pkill', '-f', f"mirror-profile-{scr['name']}"])
+        time.sleep(1)
+
+    def run(self):
+        for cmd in (['xset', 's', 'off'], ['xset', 's', 'noblank'], ['xset', '-dpms']):
+            subprocess.run(cmd)
+        subprocess.Popen(['unclutter', '-idle', '0.5', '-root'], stderr=subprocess.DEVNULL)
+        if not self.browser:
+            log('Chromium is not installed')
+            return
+        first = True
+        while True:
+            outs = self.place()
+            for i, scr in enumerate(self.cfg['screens'][:len(outs)]):
+                want = self.ha_on(scr.get('switch'))
+                key = scr.get('switch') or scr['name']
+                if first or self.state.get(key) != want:
+                    (self.screen_on if want else self.screen_off)(scr, outs[i])
+                    self.state[key] = want
+                    if first and want:
+                        time.sleep(3)
+            first = False
+            time.sleep(1)
+
+
+if __name__ == '__main__':
+    time.sleep(8)  # let the desktop finish starting
+    Agent().run()
+PY
+chmod +x ~/mirror/mirror-agent.py
+
+# Home Assistant token, so the Pi can read the on/off switches. Kept from an earlier run.
+TOKEN=""
+if [ -f ~/mirror/settings.json ]; then
+  TOKEN=$(python3 -c 'import json,os;print(json.load(open(os.path.expanduser("~/mirror/settings.json"))).get("token",""))' 2>/dev/null || true)
+fi
+if [ -z "$TOKEN" ]; then
+  echo
+  echo "Paste the Home Assistant token (right-click), then press Enter."
+  echo "Nothing shows while you paste. Press Enter without pasting to skip (screens stay always on)."
+  read -r -s TOKEN < /dev/tty || true
+  echo
+fi
+HA="$HA" TOKEN="$TOKEN" python3 - <<'PY'
+import json, os
+s = {"ha": os.environ["HA"], "token": os.environ.get("TOKEN", "").strip(), "rotate": "inverted",
+     "screens": [{"name": "his", "url": "/mirror-his/screen", "switch": "input_boolean.mirror_his_screen"},
+                 {"name": "hers", "url": "/mirror-hers/screen", "switch": "input_boolean.mirror_hers_screen"}]}
+p = os.path.expanduser("~/mirror/settings.json")
+with open(p, "w") as f:
+    json.dump(s, f, indent=1)
+os.chmod(p, 0o600)
+PY
+
+rm -f ~/mirror/start.sh
 cat > ~/.config/autostart/mirror.desktop <<DESK
 [Desktop Entry]
 Type=Application
 Name=Mirror screens
-Exec=$HOME/mirror/start.sh
+Exec=sh -c 'python3 $HOME/mirror/mirror-agent.py > $HOME/mirror/log.txt 2>&1'
 X-GNOME-Autostart-enabled=true
 DESK
 
 echo
 echo "== Done. The Pi will restart in 10 seconds. =="
-echo "After it restarts, each screen opens Home Assistant. Log in once on each screen"
-echo "(tick 'Keep me logged in'). After that they come up by themselves."
+echo "Logins on each screen are kept. A screen that was never logged in shows the login page."
 sleep 10
 sudo reboot
