@@ -6,8 +6,11 @@
 - Monitor backlight brightness follows input_number.mirror_brightness (5-100) using DDC/CI
   (ddcutil), so the glow of "black" drops too. Needs DDC/CI turned on in each monitor's menu.
 - Every half second it reads two Home Assistant switches. When a switch goes off, that
-  dashboard turns itself black and the monitor's backlight drops to its lowest (DDC/CI).
-  The HDMI signal never stops, so the monitor never shows "No signal".
+  dashboard fades to black, then the Pi stops sending a picture to that monitor only, so the
+  monitor goes to sleep (no glow). It may show "No signal" for a few seconds first.
+  The desktop keeps its full size and both browsers stay open, so nothing moves between screens
+  and a screen comes back instantly. Set "off": "black" in settings.json to keep the signal on
+  instead (black dashboard + lowest backlight).
 
 Settings live in ~/mirror/settings.json (made by mirror-setup.sh):
   {"ha": "http://10.0.0.101", "token": "<long-lived token>",
@@ -64,6 +67,7 @@ class Agent:
             self.cfg = json.load(f)
         self.browser = shutil.which('chromium') or shutil.which('chromium-browser')
         self.state = {}
+        self.pids = {}
 
     def ha_state(self, entity):
         token = self.cfg.get('token')
@@ -113,7 +117,8 @@ class Agent:
         except (TypeError, ValueError):
             v = getattr(self, 'last_slider', 70)
         self.last_slider = v
-        self.want_bright = {o['name']: (v if on[i] else 0) for i, o in enumerate(outs)}
+        black = self.cfg.get('off', 'signal') == 'black'
+        self.want_bright = {o['name']: (v if on[i] else 0) for i, o in enumerate(outs) if on[i] or black}
         if getattr(self, 'bright_busy', False) or not shutil.which('ddcutil'):
             return
         if self.want_bright == getattr(self, 'set_bright', {}):
@@ -173,12 +178,13 @@ class Agent:
         except Exception:
             pass
         url = self.cfg['ha'] + scr['url']
-        subprocess.Popen([self.browser, '--kiosk', f'--app={url}', f"--window-position={out['x']},0",
+        proc = subprocess.Popen([self.browser, '--kiosk', f'--app={url}', f"--window-position={out['x']},0",
                           f"--window-size={out['width']},1080", f"--user-data-dir={prof}",
                           '--force-dark-mode', '--noerrdialogs', '--disable-infobars', '--no-first-run', '--password-store=basic',
                           '--disable-session-crashed-bubble', '--disable-features=Translate',
                           '--check-for-update-interval=31536000'],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        self.pids[scr['name']] = proc.pid
 
     def tidy_desktop(self):
         """Pure black behind the dashboards: no wallpaper, icons or taskbar ever show."""
@@ -186,9 +192,42 @@ class Agent:
             subprocess.run(['pkill', '-x', proc], stderr=subprocess.DEVNULL)
         subprocess.run(['xsetroot', '-solid', 'black'], stderr=subprocess.DEVNULL)
 
+    def fb(self, outs):
+        """Desktop size stays the size of both monitors, even with one switched off."""
+        return ['--fb', f"{sum(o['width'] for o in outs)}x1080"]
+
+    def signal(self, outs, i, on):
+        """Start or stop the picture on one monitor only."""
+        out = outs[i]
+        if on:
+            subprocess.run(['xrandr'] + self.fb(outs) + ['--output', out['name'], '--auto',
+                            '--rotate', self.cfg.get('rotate', 'inverted'), '--pos', f"{out['x']}x0"])
+            subprocess.run(['xrandr', '--output', out['name'], '--set', 'Broadcast RGB', 'Full'],
+                           stderr=subprocess.DEVNULL)
+            self.set_bright = {}  # monitor woke up: send it its brightness again
+        else:
+            subprocess.run(['xrandr'] + self.fb(outs) + ['--output', out['name'], '--off'])
+        log(out['name'], 'signal', 'on' if on else 'off')
+
+    def keep_windows(self, scrs, outs):
+        """Each dashboard window stays exactly on its own monitor."""
+        if not shutil.which('xdotool'):
+            return
+        for i, scr in enumerate(scrs):
+            pid = self.pids.get(scr['name'])
+            if not pid:
+                continue
+            for wid in sh('xdotool', 'search', '--onlyvisible', '--pid', str(pid)).split():
+                geo = sh('xdotool', 'getwindowgeometry', wid)
+                m = re.search(r'Position: (-?\d+),(-?\d+)', geo)
+                if m and (int(m.group(1)), int(m.group(2))) != (outs[i]['x'], 0):
+                    subprocess.run(['xdotool', 'windowmove', wid, str(outs[i]['x']), '0',
+                                    'windowsize', wid, str(outs[i]['width']), '1080'])
+                    log(scr['name'], 'window moved back from', m.group(1), m.group(2))
+
     def setup_screens(self, outs):
         rot = self.cfg.get('rotate', 'inverted')
-        cmd = ['xrandr']
+        cmd = ['xrandr'] + self.fb(outs)
         for out in outs:
             cmd += ['--output', out['name'], '--auto', '--rotate', rot, '--pos', f"{out['x']}x0"]
         subprocess.run(cmd)
@@ -221,12 +260,26 @@ class Agent:
             log(scr['name'], 'open', outs[i]['name'])
             self.launch(scr, outs[i])
             time.sleep(4)
-        last, tick = None, 0
+        cut = self.cfg.get('off', 'signal') != 'black'
+        last, tick, sig = None, 0, [True] * len(scrs)
         while True:
             got = [self.ha_on(s.get('switch')) for s in scrs]
             want = [g if g is not None else (last[i] if last and i < len(last) else True) for i, g in enumerate(got)]
             if want != last:
                 log('screens', dict(zip([s['name'] for s in scrs], want)))
+                if cut:
+                    for i in range(len(scrs)):
+                        if want[i] and not sig[i]:
+                            self.signal(outs, i, True)
+                            sig[i] = True
+                    if any(sig[i] and not want[i] for i in range(len(scrs))):
+                        time.sleep(1.2)  # let the dashboard fade to black first
+                        for i in range(len(scrs)):
+                            if sig[i] and not want[i]:
+                                self.signal(outs, i, False)
+                                sig[i] = False
+                    time.sleep(0.5)
+                    self.keep_windows(scrs, outs)
                 last = want
             self.brightness(outs, want)
             tick += 1
@@ -236,6 +289,7 @@ class Agent:
                         log(scr['name'], 'reopen')
                         self.launch(scr, outs[i])
                 self.tidy_desktop()
+                self.keep_windows(scrs, outs)
             time.sleep(0.5)
 
 
