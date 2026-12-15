@@ -38,8 +38,9 @@ cat > ~/mirror/mirror-agent.py <<'PY'
 - Every half second it reads two Home Assistant switches. When a switch goes off, that
   dashboard fades to black, then the Pi stops sending a picture to that monitor only, so the
   monitor goes to sleep (no glow). It may show "No signal" for a few seconds first.
-  The desktop keeps its full size and both browsers stay open, so nothing moves between screens
-  and a screen comes back instantly. Set "off": "black" in settings.json to keep the signal on
+  That screen's browser is closed while it sleeps (otherwise Chromium jumps it onto the other
+  monitor) and reopened in place when it wakes. The desktop keeps its full size, so the other
+  screen never moves. Set "off": "black" in settings.json to keep the signal on
   instead (black dashboard + lowest backlight).
 
 Settings live in ~/mirror/settings.json (made by mirror-setup.sh):
@@ -239,22 +240,6 @@ class Agent:
             subprocess.run(['xrandr'] + self.fb(outs) + ['--output', out['name'], '--off'])
         log(out['name'], 'signal', 'on' if on else 'off')
 
-    def keep_windows(self, scrs, outs):
-        """Each dashboard window stays exactly on its own monitor."""
-        if not shutil.which('xdotool'):
-            return
-        for i, scr in enumerate(scrs):
-            pid = self.pids.get(scr['name'])
-            if not pid:
-                continue
-            for wid in sh('xdotool', 'search', '--onlyvisible', '--pid', str(pid)).split():
-                geo = sh('xdotool', 'getwindowgeometry', wid)
-                m = re.search(r'Position: (-?\d+),(-?\d+)', geo)
-                if m and (int(m.group(1)), int(m.group(2))) != (outs[i]['x'], 0):
-                    subprocess.run(['xdotool', 'windowmove', wid, str(outs[i]['x']), '0',
-                                    'windowsize', wid, str(outs[i]['width']), '1080'])
-                    log(scr['name'], 'window moved back from', m.group(1), m.group(2))
-
     def setup_screens(self, outs):
         rot = self.cfg.get('rotate', 'inverted')
         cmd = ['xrandr'] + self.fb(outs)
@@ -265,6 +250,13 @@ class Agent:
             subprocess.run(['xrandr', '--output', out['name'], '--set', 'Broadcast RGB', 'Full'],
                            stderr=subprocess.DEVNULL)
         time.sleep(2)
+
+    def close(self, scr):
+        subprocess.run(['pkill', '-f', f"mirror-profile-{scr['name']}"])
+        for _ in range(20):
+            if not self.running(scr):
+                break
+            time.sleep(0.2)
 
     def running(self, scr):
         return subprocess.run(['pgrep', '-f', f"mirror-profile-{scr['name']}"],
@@ -298,28 +290,30 @@ class Agent:
             if want != last:
                 log('screens', dict(zip([s['name'] for s in scrs], want)))
                 if cut:
-                    for i in range(len(scrs)):
-                        if want[i] and not sig[i]:
-                            self.signal(outs, i, True)
-                            sig[i] = True
                     if any(sig[i] and not want[i] for i in range(len(scrs))):
                         time.sleep(1.2)  # let the dashboard fade to black first
                         for i in range(len(scrs)):
                             if sig[i] and not want[i]:
+                                self.close(scrs[i])
                                 self.signal(outs, i, False)
                                 sig[i] = False
-                    time.sleep(0.5)
-                    self.keep_windows(scrs, outs)
+                    for i in range(len(scrs)):
+                        if want[i] and not sig[i]:
+                            self.signal(outs, i, True)
+                            sig[i] = True
+                            time.sleep(1)
+                            self.close(scrs[i])
+                            log(scrs[i]['name'], 'open', outs[i]['name'])
+                            self.launch(scrs[i], outs[i])
                 last = want
             self.brightness(outs, want)
             tick += 1
             if tick % 20 == 0:  # every ~10 s: reopen a dashboard that crashed, keep the desktop black
                 for i, scr in enumerate(scrs):
-                    if not self.running(scr):
+                    if sig[i] and not self.running(scr):
                         log(scr['name'], 'reopen')
                         self.launch(scr, outs[i])
                 self.tidy_desktop()
-                self.keep_windows(scrs, outs)
             time.sleep(0.5)
 
 
