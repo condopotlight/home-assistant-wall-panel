@@ -20,7 +20,7 @@
  *   styler_next: input_button.styler_next_category      # pressing it moves to the next category
  *   kiosk: true              # hide HA's top bar and sidebar (add ?kiosk=off to the address to undo)
  */
-const MP_VERSION = '1.2';
+const MP_VERSION = '1.3';
 
 const MP_DEFAULTS = {
   layout: 'strip',
@@ -57,18 +57,18 @@ const MP_CONDITIONS = {
 function mpIcon(cond, colour, stroke) {
   const cloud = 'M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 2A3 3 0 0 0 7 18z';
   const p = {
-    sunny: '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>',
+    sunny: '<circle cx="12" cy="12" r="4.5"/><path class="rays" d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>',
     'clear-night': '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
-    partlycloudy: '<path d="M8 4.5a4 4 0 0 1 6.5 2.3"/><path d="M8 20h9a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.6 1.5A2.8 2.8 0 0 0 8 20z"/>',
-    rainy: `<path d="${cloud}" transform="translate(0 -3)"/><path d="M9 18l-1 3M13 18l-1 3M17 18l-1 3"/>`,
-    pouring: `<path d="${cloud}" transform="translate(0 -3)"/><path d="M8 17l-1.5 4.5M12 17l-1.5 4.5M16 17l-1.5 4.5"/>`,
-    snowy: `<path d="${cloud}" transform="translate(0 -3)"/><path d="M9 19.5h.01M13 21h.01M17 19.5h.01"/>`,
+    partlycloudy: '<path d="M8 4.5a4 4 0 0 1 6.5 2.3"/><path class="cl" d="M8 20h9a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.6 1.5A2.8 2.8 0 0 0 8 20z"/>',
+    rainy: `<path class="cl" d="${cloud}" transform="translate(0 -3)"/><path class="drop" d="M9 18l-1 3"/><path class="drop d2" d="M13 18l-1 3"/><path class="drop d3" d="M17 18l-1 3"/>`,
+    pouring: `<path class="cl" d="${cloud}" transform="translate(0 -3)"/><path class="drop" d="M8 17l-1.5 4.5"/><path class="drop d2" d="M12 17l-1.5 4.5"/><path class="drop d3" d="M16 17l-1.5 4.5"/>`,
+    snowy: `<path class="cl" d="${cloud}" transform="translate(0 -3)"/><path class="flake" d="M9 19.5h.01"/><path class="flake d2" d="M13 21h.01"/><path class="flake d3" d="M17 19.5h.01"/>`,
     fog: '<path d="M4 9h16M3 13h18M5 17h14"/>',
     lightning: `<path d="${cloud}" transform="translate(0 -3)"/><path d="M12 15l-2 4h4l-2 4"/>`,
   };
   p['lightning-rainy'] = p.lightning; p['snowy-rainy'] = p.snowy; p.hail = p.snowy;
-  const d = p[cond] || `<path d="${cloud}"/>`;
-  return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="${colour}" stroke-width="${stroke || 1.4}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const d = p[cond] || `<path class="cl" d="${cloud}"/>`;
+  return `<svg class="anim" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="${colour}" stroke-width="${stroke || 1.4}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 }
 
 const mpEsc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -181,6 +181,37 @@ class MirrorPanel extends HTMLElement {
 .styler iframe{border:0;width:100%;height:100%;display:block;background:#000}
 .empty{color:${L.dim};font-size:22px}
 .dot{width:12px;height:12px;border-radius:6px;flex:none}
+/* Calm motion: things fade in, nothing jumps */
+@keyframes mpIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.strip>*,.top>*,.bottom>*{animation:mpIn 1.4s cubic-bezier(.2,.7,.2,1) both}
+.strip>*:nth-child(2),.top>*:nth-child(2),.bottom>*:nth-child(2){animation-delay:.25s}
+.strip>*:nth-child(3),.top>*:nth-child(3){animation-delay:.5s}
+.strip>*:nth-child(4){animation-delay:.75s}
+.strip>*:nth-child(5){animation-delay:1s}
+.strip>*:nth-child(6){animation-delay:1.25s}
+.bottom>*:nth-child(1){animation-delay:.75s}
+.hm{transition:opacity .5s ease}
+.hm.fade{opacity:0}
+@keyframes mpRain{0%{transform:translate(0,-2px);opacity:0}30%{opacity:1}100%{transform:translate(-1px,3px);opacity:0}}
+@keyframes mpSnow{0%{transform:translate(0,-2px);opacity:0}30%{opacity:1}100%{transform:translate(1px,3px);opacity:0}}
+@keyframes mpSpin{to{transform:rotate(360deg)}}
+@keyframes mpDrift{from{transform:translateX(-0.6px)}to{transform:translateX(0.6px)}}
+.anim .drop{animation:mpRain 1.6s linear infinite}
+.anim .flake{animation:mpSnow 3.2s ease-in-out infinite}
+.anim .d2{animation-delay:.5s}.anim .d3{animation-delay:1s}
+.anim .rays{transform-origin:12px 12px;animation:mpSpin 40s linear infinite}
+.anim .cl{animation:mpDrift 5s ease-in-out infinite alternate}
+.fadeout{-webkit-mask-image:linear-gradient(to bottom,#000 65%,transparent);mask-image:linear-gradient(to bottom,#000 65%,transparent)}
+/* Google Calendar "Schedule" style rows */
+.strip .events>*{flex:none}
+.gev{display:grid;grid-template-columns:16px 1fr;column-gap:16px;align-items:start}
+.gev .gdot{width:14px;height:14px;border-radius:7px;margin-top:7px}
+.gev .gt{font-size:20px;color:${L.dim};line-height:1.3}
+.gev .gn{font-size:24px;color:${L.ink};line-height:1.25;font-weight:500;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.gev .gin{color:#8AB4F8}
+.gpill{border-radius:8px;padding:6px 12px;font-size:21px;font-weight:500;color:#000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gnow{position:relative;height:2px;background:#EA4335;margin:2px 0 2px 5px}
+.gnow::before{content:'';position:absolute;left:-6px;top:-5px;width:12px;height:12px;border-radius:6px;background:#EA4335}
 /* His: side strip */
 .strip{position:absolute;left:0;top:0;bottom:0;width:520px;box-sizing:border-box;padding:40px 40px 36px;display:flex;flex-direction:column;gap:18px}
 .strip .hm{font-size:84px}
@@ -188,7 +219,7 @@ class MirrorPanel extends HTMLElement {
 .strip .wi svg{width:40px;height:40px}
 .strip .greet{font-size:32px;margin-top:8px}
 .strip .rule{height:1px;background:#2a2a2a;flex:none}
-.strip .events{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:hidden;margin-top:6px}
+.strip .events{display:flex;flex-direction:column;gap:14px;min-height:0;overflow:hidden;margin-top:6px;flex:1 1 auto}
 .strip .ev{display:flex;align-items:baseline;gap:14px;font-size:22px;line-height:1.25}
 .strip .ev .dot{align-self:flex-start;margin-top:7px}
 .strip .ev.now{font-size:26px;font-weight:500}
@@ -257,8 +288,11 @@ class MirrorPanel extends HTMLElement {
     const d = new Date();
     const h = d.getHours(), m = d.getMinutes();
     const hm = `${h % 12 || 12}:${String(m).padStart(2, '0')}`;
-    if (this.$('.hm').textContent !== hm) {
-      this.$('.hm').textContent = hm;
+    if (this._hmShown !== hm) {
+      const el = this.$('.hm'), firstTick = !this._hmShown;
+      this._hmShown = hm;
+      if (firstTick) el.textContent = hm;
+      else { el.classList.add('fade'); setTimeout(() => { el.textContent = hm; el.classList.remove('fade'); }, 520); }
       this.$('.ap').textContent = h < 12 ? 'AM' : 'PM';
       this.$('.date').textContent = d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
       const part = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : h < 22 ? 'Good evening' : 'Good night';
@@ -328,19 +362,31 @@ class MirrorPanel extends HTMLElement {
     const ids = (c.calendars || []).map((x) => (typeof x === 'string' ? x : x.entity));
     if (!ids.length || (this._hass && !ids.some((id) => this._hass.states[id]))) { box.innerHTML = '<div class="empty">Calendar not connected yet</div>'; return; }
     if (this._events == null) { box.innerHTML = ''; return; }
-    const max = c.layout === 'strip' ? 6 : 4;
     const all = this._events.filter((e) => e.allDay || e.end > now);
-    const left = all.slice(0, max);
-    const more = all.length - left.length;
-    const fmt = (d) => { const hh = d.getHours(), mm = d.getMinutes(); return `${hh % 12 || 12}${mm ? ':' + String(mm).padStart(2, '0') : ''} ${hh < 12 ? 'AM' : 'PM'}`; };
-    if (!left.length) { box.innerHTML = '<div class="empty">Nothing else today</div>'; return; }
-    box.innerHTML = left.map((e) => {
-      const on = !e.allDay && e.start <= now;
-      const t = e.allDay ? 'All day' : (on ? 'Now' : fmt(e.start));
-      return c.layout === 'strip'
-        ? `<div class="ev${on ? ' now' : ''}"><span class="dot" style="background:${e.colour}"></span><span class="t">${t}</span><span class="n" style="color:${e.colour}">${mpEsc(e.title)}</span></div>`
-        : `<div class="ev" style="border-color:${e.colour}"><div class="t">${t}</div><div class="n" style="color:${e.colour}">${mpEsc(e.title)}</div></div>`;
-    }).join('') + (more > 0 && c.layout === 'strip' ? `<div class="more">+${more} more today</div>` : '');
+    if (!all.length) { box.innerHTML = '<div class="empty">Nothing else today</div>'; box.classList.remove('fadeout'); return; }
+    // Google Calendar style times: "9 – 10am", "11:30am – 12:30pm".
+    const hm = (d) => `${d.getHours() % 12 || 12}${d.getMinutes() ? ':' + String(d.getMinutes()).padStart(2, '0') : ''}`;
+    const ap = (d) => (d.getHours() < 12 ? 'am' : 'pm');
+    const range = (a, b) => (ap(a) === ap(b) ? `${hm(a)} – ${hm(b)}${ap(b)}` : `${hm(a)}${ap(a)} – ${hm(b)}${ap(b)}`);
+    const soon = (d) => { const m = Math.round((d - now) / 60000); return m < 60 ? `in ${m} min` : m < 180 ? `in ${Math.floor(m / 60)}h${m % 60 ? ' ' + (m % 60) + 'm' : ''}` : ''; };
+    const next = all.find((e) => !e.allDay && e.start > now);
+    if (c.layout === 'strip') {
+      let html = '', lineDone = false;
+      all.slice(0, 10).forEach((e) => {
+        if (e.allDay) { html += `<div class="gpill" style="background:${e.colour}">${mpEsc(e.title)}</div>`; return; }
+        if (!lineDone && e.start > now) { html += '<div class="gnow"></div>'; lineDone = true; }
+        const rel = e === next ? soon(e.start) : (e.start <= now ? 'now' : '');
+        html += `<div class="gev"><span class="gdot" style="background:${e.colour}"></span><div><div class="gn">${mpEsc(e.title)}</div><div class="gt">${range(e.start, e.end)}${rel ? ` · <span class="gin">${rel}</span>` : ''}</div></div></div>`;
+      });
+      box.innerHTML = html;
+      requestAnimationFrame(() => box.classList.toggle('fadeout', box.scrollHeight > box.clientHeight + 2));
+      return;
+    }
+    box.innerHTML = all.slice(0, 4).map((e) => {
+      const rel = e === next ? soon(e.start) : (!e.allDay && e.start <= now ? 'now' : '');
+      const t = e.allDay ? 'All day' : range(e.start, e.end);
+      return `<div class="ev" style="border-color:${e.colour}"><div class="t">${t}${rel ? ` · <span class="gin">${rel}</span>` : ''}</div><div class="n" style="color:${e.colour}">${mpEsc(e.title)}</div></div>`;
+    }).join('');
   }
 }
 
