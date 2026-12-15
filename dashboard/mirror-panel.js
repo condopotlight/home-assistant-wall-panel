@@ -18,9 +18,10 @@
  *   styler_url: ''           # optional web page shown in a box (the Styler app, e.g. ...?mode=mirror)
  *   styler_shuffle: input_button.styler_shuffle         # pressing it shuffles the Styler outfit
  *   styler_next: input_button.styler_next_category      # pressing it moves to the next category
+ *   styler_visible: input_boolean.styler_visible        # off = Styler box fades away
  *   kiosk: true              # hide HA's top bar and sidebar (add ?kiosk=off to the address to undo)
  */
-const MP_VERSION = '1.3';
+const MP_VERSION = '1.4';
 
 const MP_DEFAULTS = {
   layout: 'strip',
@@ -35,6 +36,7 @@ const MP_DEFAULTS = {
   styler_url: '',
   styler_shuffle: 'input_button.styler_shuffle',
   styler_next: 'input_button.styler_next_category',
+  styler_visible: 'input_boolean.styler_visible',
   kiosk: true,
 };
 
@@ -100,6 +102,9 @@ class MirrorPanel extends HTMLElement {
   _relayStyler() {
     const c = this._config, h = this._hass;
     if (!c.styler_url || !h) return;
+    const vis = c.styler_visible && h.states[c.styler_visible];
+    const wrap = this.$('.styler-wrap');
+    if (wrap) wrap.classList.toggle('hidden', !!vis && vis.state === 'off');
     const seen = this._stylerSeen || (this._stylerSeen = {});
     [['styler_shuffle', { action: 'shuffle' }], ['styler_next', { action: 'occasion', value: 'next' }]].forEach(([k, msg]) => {
       const st = c[k] && h.states[c[k]];
@@ -176,7 +181,8 @@ class MirrorPanel extends HTMLElement {
 .reminder{display:flex;align-items:center;gap:12px;font-size:22px;color:#F6BF26}
 .reminder svg{width:22px;height:22px;flex:none}
 .styler{border-radius:14px;overflow:hidden;background:#000}
-.styler-wrap{display:flex;flex-direction:column;gap:8px}
+.styler-wrap{display:flex;flex-direction:column;gap:8px;transition:opacity 1.2s ease}
+.styler-wrap.hidden{opacity:0}
 .styler-cap{font-size:18px;color:${L.dim};letter-spacing:.08em;text-transform:uppercase;min-height:22px}
 .styler iframe{border:0;width:100%;height:100%;display:block;background:#000}
 .empty{color:${L.dim};font-size:22px}
