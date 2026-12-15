@@ -15,7 +15,11 @@ HA="${HA:-http://10.0.0.101}"
 
 echo "== Installing helpers and the Chromium browser (a few minutes) =="
 sudo apt-get update -qq
-sudo apt-get install -y -qq unclutter x11-xserver-utils python3 >/dev/null
+sudo apt-get install -y -qq unclutter x11-xserver-utils python3 ddcutil >/dev/null
+# Let the Pi change the monitors' brightness over HDMI (DDC/CI)
+sudo usermod -aG i2c "$USER" || true
+echo i2c-dev | sudo tee /etc/modules-load.d/i2c-dev.conf >/dev/null
+sudo modprobe i2c-dev || true
 sudo apt-get install -y -qq chromium >/dev/null || sudo apt-get install -y -qq chromium-browser >/dev/null
 
 echo "== Desktop settings =="
@@ -29,6 +33,8 @@ cat > ~/mirror/mirror-agent.py <<'PY'
 
 - Turns the picture upside down (the monitors are mounted inverted) and sends true black.
 - Opens one full-screen browser per screen: first HDMI port = His, second = Hers.
+- Monitor backlight brightness follows input_number.mirror_brightness (5-100) using DDC/CI
+  (ddcutil), so the glow of "black" drops too. Needs DDC/CI turned on in each monitor's menu.
 - Every second it reads two Home Assistant switches. When a switch goes off, that screen's
   browser closes and the HDMI port stops sending a picture, so the monitor goes to sleep
   (backlight dark). When it goes on, the port and the browser come back.
@@ -36,7 +42,8 @@ cat > ~/mirror/mirror-agent.py <<'PY'
 Settings live in ~/mirror/settings.json (made by mirror-setup.sh):
   {"ha": "http://10.0.0.101", "token": "<long-lived token>",
    "rotate": "inverted",
-   "screens": [{"name": "his", "url": "/mirror-his/screen", "switch": "input_boolean.mirror_his_screen"},
+   "brightness": "input_number.mirror_brightness",
+     "screens": [{"name": "his", "url": "/mirror-his/screen", "switch": "input_boolean.mirror_his_screen"},
                {"name": "hers", "url": "/mirror-hers/screen", "switch": "input_boolean.mirror_hers_screen"}]}
 Without a token both screens simply stay on.
 """
@@ -45,6 +52,7 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 import time
 import urllib.request
 
@@ -87,6 +95,48 @@ class Agent:
             self.cfg = json.load(f)
         self.browser = shutil.which('chromium') or shutil.which('chromium-browser')
         self.state = {}
+
+    def ha_state(self, entity):
+        token = self.cfg.get('token')
+        if not token or not entity:
+            return None
+        try:
+            req = urllib.request.Request(f"{self.cfg['ha']}/api/states/{entity}",
+                                         headers={'Authorization': f'Bearer {token}'})
+            with urllib.request.urlopen(req, timeout=3) as r:
+                return json.load(r).get('state')
+        except Exception:
+            return None
+
+    def brightness(self):
+        """Set every monitor's backlight to the HA slider value (in the background; ddcutil is slow)."""
+        ent = self.cfg.get('brightness', 'input_number.mirror_brightness')
+        v = self.ha_state(ent)
+        try:
+            v = max(0, min(100, int(float(v))))
+        except (TypeError, ValueError):
+            return
+        self.want_bright = v
+        if v == getattr(self, 'set_bright', None) or getattr(self, 'bright_busy', False) or not shutil.which('ddcutil'):
+            return
+        self.bright_busy = True
+
+        def work():
+            try:
+                while True:
+                    target = self.want_bright
+                    for n in (1, 2):
+                        r = subprocess.run(['ddcutil', '--display', str(n), '--noverify', '--sleep-multiplier', '0.3',
+                                            'setvcp', '10', str(target)], capture_output=True, text=True)
+                        if r.returncode != 0 and n == 1:
+                            log('brightness failed:', (r.stderr or r.stdout).strip()[:120])
+                    self.set_bright = target
+                    log('brightness', target)
+                    if self.want_bright == target:
+                        break
+            finally:
+                self.bright_busy = False
+        threading.Thread(target=work, daemon=True).start()
 
     def ha_on(self, entity):
         token = self.cfg.get('token')
@@ -154,7 +204,8 @@ class Agent:
                     if first and want:
                         time.sleep(3)
             first = False
-            time.sleep(1)
+            self.brightness()
+            time.sleep(0.5)
 
 
 if __name__ == '__main__':
@@ -178,6 +229,7 @@ fi
 HA="$HA" TOKEN="$TOKEN" python3 - <<'PY'
 import json, os
 s = {"ha": os.environ["HA"], "token": os.environ.get("TOKEN", "").strip(), "rotate": "inverted",
+     "brightness": "input_number.mirror_brightness",
      "screens": [{"name": "his", "url": "/mirror-his/screen", "switch": "input_boolean.mirror_his_screen"},
                  {"name": "hers", "url": "/mirror-hers/screen", "switch": "input_boolean.mirror_hers_screen"}]}
 p = os.path.expanduser("~/mirror/settings.json")
