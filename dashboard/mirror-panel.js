@@ -19,9 +19,10 @@
  *   styler_shuffle: input_button.styler_shuffle         # pressing it shuffles the Styler outfit
  *   styler_next: input_button.styler_next_category      # pressing it moves to the next category
  *   styler_visible: input_boolean.styler_visible        # off = Styler box fades away
+ *   screen_switch: input_boolean.mirror_his_screen   # off = this dashboard goes fully black
  *   kiosk: true              # hide HA's top bar and sidebar (add ?kiosk=off to the address to undo)
  */
-const MP_VERSION = '1.4';
+const MP_VERSION = '1.5';
 
 const MP_DEFAULTS = {
   layout: 'strip',
@@ -37,6 +38,7 @@ const MP_DEFAULTS = {
   styler_shuffle: 'input_button.styler_shuffle',
   styler_next: 'input_button.styler_next_category',
   styler_visible: 'input_boolean.styler_visible',
+  screen_switch: '',
   kiosk: true,
 };
 
@@ -96,6 +98,9 @@ class MirrorPanel extends HTMLElement {
     if (first) this._loadEvents();
     this._weather();
     this._relayStyler();
+    const sw = this._config.screen_switch && hass.states[this._config.screen_switch];
+    const bo = this.$('.blackout');
+    if (bo) bo.classList.toggle('on', !!sw && sw.state === 'off');
   }
 
   // Pico / Home Assistant buttons -> the Styler app inside the box.
@@ -170,6 +175,8 @@ class MirrorPanel extends HTMLElement {
 <style>
 :host{display:block;position:relative;width:100%;height:100vh;background:#000;overflow:hidden;cursor:none}
 .stage{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0;background:#000;color:${L.ink};font-family:${L.body};-webkit-font-smoothing:antialiased}
+.blackout{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .8s ease;z-index:10}
+.blackout.on{opacity:1}
 .hm{font-family:${L.head};font-weight:300;line-height:1;letter-spacing:-0.02em}
 .ap{font-size:24px;color:${L.dim};margin-left:8px}
 .date{font-size:24px;color:${L.dim};margin-top:8px}
@@ -249,7 +256,7 @@ class MirrorPanel extends HTMLElement {
 .bottom .styler-wrap{width:400px;flex:none}
 .bottom .styler{height:300px}
 </style>
-<div class="stage">${body}</div>`;
+<div class="stage">${body}</div><div class="blackout"></div>`;
     this._tick();
     this._weather();
     this._drawEvents();
@@ -283,6 +290,10 @@ class MirrorPanel extends HTMLElement {
       add(hui, 'mp-kiosk', '.header,.toolbar,app-header{display:none!important}#view,hui-view-container{padding-top:0!important;min-height:100vh!important;margin-top:0!important;background:#000!important}:host{--header-height:0px!important}');
       const ha = document.querySelector('home-assistant'), main = ha && ha.shadowRoot && ha.shadowRoot.querySelector('home-assistant-main');
       add(main && main.shadowRoot, 'mp-kiosk', 'ha-sidebar{display:none!important}ha-drawer{--mdc-drawer-width:0px!important;--ha-sidebar-width:0px!important}');
+      // No Home Assistant pop-ups ("Connection lost", "Reconnecting…") on a mirror.
+      add(ha && ha.shadowRoot, 'mp-kiosk', 'notification-manager,ha-toast,ha-notification-toast{display:none!important}');
+      document.documentElement.style.background = '#000';
+      document.body.style.background = '#000';
       setTimeout(() => this._fit(), 50);
     } catch (e) { /* not inside Home Assistant (preview) */ }
   }

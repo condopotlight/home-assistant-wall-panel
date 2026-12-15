@@ -35,9 +35,9 @@ cat > ~/mirror/mirror-agent.py <<'PY'
 - Opens one full-screen browser per screen: first HDMI port = His, second = Hers.
 - Monitor backlight brightness follows input_number.mirror_brightness (5-100) using DDC/CI
   (ddcutil), so the glow of "black" drops too. Needs DDC/CI turned on in each monitor's menu.
-- Every second it reads two Home Assistant switches. When a switch goes off, that screen's
-  browser closes and the HDMI port stops sending a picture, so the monitor goes to sleep
-  (backlight dark). When it goes on, the port and the browser come back.
+- Every half second it reads two Home Assistant switches. When a switch goes off, that
+  dashboard turns itself black and the monitor's backlight drops to its lowest (DDC/CI).
+  The HDMI signal never stops, so the monitor never shows "No signal".
 
 Settings live in ~/mirror/settings.json (made by mirror-setup.sh):
   {"ha": "http://10.0.0.101", "token": "<long-lived token>",
@@ -107,30 +107,58 @@ class Agent:
         except Exception:
             return None
 
-    def brightness(self):
-        """Set every monitor's backlight to the HA slider value (in the background; ddcutil is slow)."""
+    def ddc_buses(self):
+        """Which I2C bus talks to which HDMI port, e.g. {'HDMI-1': '13', 'HDMI-2': '14'}."""
+        if getattr(self, '_buses', None) is not None or not shutil.which('ddcutil'):
+            return getattr(self, '_buses', None) or {}
+        buses, bus = {}, None
+        for line in sh('ddcutil', 'detect').splitlines():
+            m = re.search(r'/dev/i2c-(\d+)', line)
+            if m:
+                bus = m.group(1)
+            m = re.search(r'HDMI-A-(\d+)', line)
+            if m and bus:
+                buses[f'HDMI-{m.group(1)}'] = bus
+        self._buses = buses
+        log('DDC buses', buses or 'none (turn on DDC/CI in the monitor menus)')
+        return buses
+
+    def backlight(self, out_name, value):
+        bus = self.ddc_buses().get(out_name)
+        if not bus:
+            return False
+        r = subprocess.run(['ddcutil', '--bus', bus, '--noverify', '--sleep-multiplier', '0.3',
+                            'setvcp', '10', str(value)], capture_output=True, text=True)
+        if r.returncode != 0:
+            log('brightness failed', out_name, (r.stderr or r.stdout).strip()[:120])
+        return r.returncode == 0
+
+    def brightness(self, outs, on):
+        """Each monitor's backlight: the HA slider when its screen is on, lowest when it's off.
+        Runs in the background because ddcutil is slow."""
         ent = self.cfg.get('brightness', 'input_number.mirror_brightness')
         v = self.ha_state(ent)
         try:
             v = max(0, min(100, int(float(v))))
         except (TypeError, ValueError):
+            v = getattr(self, 'last_slider', 70)
+        self.last_slider = v
+        self.want_bright = {o['name']: (v if on[i] else 0) for i, o in enumerate(outs)}
+        if getattr(self, 'bright_busy', False) or not shutil.which('ddcutil'):
             return
-        self.want_bright = v
-        if v == getattr(self, 'set_bright', None) or getattr(self, 'bright_busy', False) or not shutil.which('ddcutil'):
+        if self.want_bright == getattr(self, 'set_bright', {}):
             return
         self.bright_busy = True
 
         def work():
             try:
                 while True:
-                    target = self.want_bright
-                    for n in (1, 2):
-                        r = subprocess.run(['ddcutil', '--display', str(n), '--noverify', '--sleep-multiplier', '0.3',
-                                            'setvcp', '10', str(target)], capture_output=True, text=True)
-                        if r.returncode != 0 and n == 1:
-                            log('brightness failed:', (r.stderr or r.stdout).strip()[:120])
+                    target = dict(self.want_bright)
+                    done = getattr(self, 'set_bright', {})
+                    for name, val in target.items():
+                        if done.get(name) != val and self.backlight(name, val):
+                            log('brightness', name, val)
                     self.set_bright = target
-                    log('brightness', target)
                     if self.want_bright == target:
                         break
             finally:
@@ -177,55 +205,67 @@ class Agent:
         url = self.cfg['ha'] + scr['url']
         subprocess.Popen([self.browser, '--kiosk', f'--app={url}', f"--window-position={out['x']},0",
                           f"--window-size={out['width']},1080", f"--user-data-dir={prof}",
-                          '--noerrdialogs', '--disable-infobars', '--no-first-run', '--password-store=basic',
+                          '--force-dark-mode', '--noerrdialogs', '--disable-infobars', '--no-first-run', '--password-store=basic',
                           '--disable-session-crashed-bubble', '--disable-features=Translate',
                           '--check-for-update-interval=31536000'],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
-    def apply(self, want, outs):
-        """Set every monitor on/off in one go, then reopen the browsers on the screens that are on.
+    def tidy_desktop(self):
+        """Pure black behind the dashboards: no wallpaper, icons or taskbar ever show."""
+        for proc in ('lxpanel', 'wf-panel-pi', 'pcmanfm'):
+            subprocess.run(['pkill', '-x', proc], stderr=subprocess.DEVNULL)
+        subprocess.run(['xsetroot', '-solid', 'black'], stderr=subprocess.DEVNULL)
 
-        Switching one HDMI port off makes the desktop rearrange, which can push the other screen's
-        window onto the wrong monitor, so both browsers are reopened in their places every time.
-        """
+    def setup_screens(self, outs):
         rot = self.cfg.get('rotate', 'inverted')
-        subprocess.run(['pkill', '-f', 'mirror-profile-'])
-        time.sleep(1)
         cmd = ['xrandr']
-        for i, out in enumerate(outs):
-            if want[i]:
-                cmd += ['--output', out['name'], '--auto', '--rotate', rot, '--pos', f"{out['x']}x0"]
-            else:
-                cmd += ['--output', out['name'], '--off']
+        for out in outs:
+            cmd += ['--output', out['name'], '--auto', '--rotate', rot, '--pos', f"{out['x']}x0"]
         subprocess.run(cmd)
-        for i, out in enumerate(outs):
-            if want[i]:
-                subprocess.run(['xrandr', '--output', out['name'], '--set', 'Broadcast RGB', 'Full'],
-                               stderr=subprocess.DEVNULL)
+        for out in outs:
+            subprocess.run(['xrandr', '--output', out['name'], '--set', 'Broadcast RGB', 'Full'],
+                           stderr=subprocess.DEVNULL)
         time.sleep(2)
-        for i, scr in enumerate(self.cfg['screens'][:len(outs)]):
-            log(scr['name'], 'on' if want[i] else 'off', outs[i]['name'])
-            if want[i]:
-                self.launch(scr, outs[i])
-                time.sleep(4)
+
+    def running(self, scr):
+        return subprocess.run(['pgrep', '-f', f"mirror-profile-{scr['name']}"],
+                              stdout=subprocess.DEVNULL).returncode == 0
 
     def run(self):
+        """Both monitors always get a picture and both dashboards stay open.
+        "Off" = the dashboard turns itself black (it watches the same switch) and the
+        monitor's backlight goes to its lowest, so no "No signal" box and no desktop flash."""
         for cmd in (['xset', 's', 'off'], ['xset', 's', 'noblank'], ['xset', '-dpms']):
             subprocess.run(cmd)
         subprocess.Popen(['unclutter', '-idle', '0.5', '-root'], stderr=subprocess.DEVNULL)
         if not self.browser:
             log('Chromium is not installed')
             return
-        last = None
+        self.tidy_desktop()
+        outs = self.place()[:2]
+        self.setup_screens(outs)
+        subprocess.run(['pkill', '-f', 'mirror-profile-'])
+        time.sleep(1)
+        scrs = self.cfg['screens'][:len(outs)]
+        for i, scr in enumerate(scrs):
+            log(scr['name'], 'open', outs[i]['name'])
+            self.launch(scr, outs[i])
+            time.sleep(4)
+        last, tick = None, 0
         while True:
-            outs = self.place()[:2]
-            scrs = self.cfg['screens'][:len(outs)]
             got = [self.ha_on(s.get('switch')) for s in scrs]
             want = [g if g is not None else (last[i] if last and i < len(last) else True) for i, g in enumerate(got)]
             if want != last:
-                self.apply(want, outs)
+                log('screens', dict(zip([s['name'] for s in scrs], want)))
                 last = want
-            self.brightness()
+            self.brightness(outs, want)
+            tick += 1
+            if tick % 20 == 0:  # every ~10 s: reopen a dashboard that crashed, keep the desktop black
+                for i, scr in enumerate(scrs):
+                    if not self.running(scr):
+                        log(scr['name'], 'reopen')
+                        self.launch(scr, outs[i])
+                self.tidy_desktop()
             time.sleep(0.5)
 
 
@@ -260,6 +300,15 @@ os.chmod(p, 0o600)
 PY
 
 rm -f ~/mirror/start.sh
+
+# No taskbar, desktop icons or wallpaper: copy the desktop's start-up list without them.
+for d in /etc/xdg/lxsession/*/; do
+  prof=$(basename "$d")
+  if [ -f "$d/autostart" ]; then
+    mkdir -p ~/.config/lxsession/$prof
+    grep -v -E 'lxpanel|pcmanfm|wf-panel' "$d/autostart" > ~/.config/lxsession/$prof/autostart || true
+  fi
+done
 cat > ~/.config/autostart/mirror.desktop <<DESK
 [Desktop Entry]
 Type=Application
